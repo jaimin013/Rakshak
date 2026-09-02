@@ -108,6 +108,9 @@ services:
   ai:
     build:
       context: ./ai
+      # This host's BuildKit sandbox has no DNS, so apt cannot resolve inside
+      # the default build network. Building on the host network is the fix.
+      network: host
     ports: ['8000:8000']
     environment:
       OCR_ENGINE: ${OCR_ENGINE:-auto}

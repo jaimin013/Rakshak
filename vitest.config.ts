@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   test: {
     environment: 'node',
+    setupFiles: ['./vitest.setup.ts'],
     include: ['lib/**/*.test.ts', 'db/**/*.test.ts'],
     exclude: ['legacy/**', 'node_modules/**'],
   },
