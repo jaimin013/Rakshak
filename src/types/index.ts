@@ -80,6 +80,8 @@ export interface DocumentVersion {
     certificateSerial: string;
     status: 'VALID' | 'REVOKED' | 'EXPIRED';
   };
+  /** Base64 RSA signature over the version's SHA-256 fingerprint. */
+  signatureValue?: string;
   blockchainTxHash?: string;
   blockchainBlockNumber?: number;
   isRedacted?: boolean;
@@ -105,14 +107,31 @@ export interface DocumentItem {
   mimeType: string;
   sha256Hash: string;
   isDigitallySigned: boolean;
+  /** Base64 RSA signature over sha256Hash, verifiable against the platform public key. */
+  signatureValue?: string;
+  certificateSerial?: string;
+
   blockchainAnchorStatus: 'VERIFIED' | 'PENDING' | 'UNANCHORED';
   blockchainTxId?: string;
+  blockchainBlockNumber?: number;
+  blockchainPreviousBlockHash?: string;
+  blockchainBlockHash?: string;
   blockchainAnchorTimestamp?: string;
+
+  /** Which tier actually holds the bytes, and where. */
+  storageTier?: 'MINIO' | 'LOCAL_FILE';
+  storageBucket?: string;
+  objectKey?: string;
+  objectEtag?: string;
   minioObjectPath: string;
   ocrText?: string;
   aiSummary?: string;
   extractedEntities?: string[];
   restrictedToRoles?: UserRole[];
+
+  /** Set on a redacted derivative, pointing at the document it was made from. */
+  derivedFromDocumentId?: string;
+  redactedFields?: string[];
 }
 
 export interface ChainOfCustodyEvent {

@@ -14,6 +14,7 @@ module.exports = {
           900: '#0B132B', // Header & Sidebar Dark Navy
           850: '#111C38', // Deep Card / Surface
           800: '#1C2942', // Border / Muted Surface
+          750: '#233350', // Input & control border
           700: '#2A3C5D', // Soft Muted Blue
           600: '#3A527B',
           500: '#4A6999',

@@ -2,8 +2,7 @@
 
 import React, { useState } from 'react';
 import { DocumentItem } from '@/types';
-import { authStore } from '@/lib/services/authStore';
-import { auditStore } from '@/lib/services/auditStore';
+import { api } from '@/lib/client/api';
 import { X, ShieldAlert, AlertOctagon, CheckCircle2, Lock } from 'lucide-react';
 
 export const EmergencyBreakGlassModal: React.FC<{ doc?: DocumentItem; caseId: string; onClose: () => void }> = ({
@@ -17,16 +16,14 @@ export const EmergencyBreakGlassModal: React.FC<{ doc?: DocumentItem; caseId: st
   const [submitted, setSubmitted] = useState(false);
 
   const handleSubmitRequest = async () => {
-    const user = authStore.getCurrentUser();
-    await auditStore.logEvent(
-      user,
-      'EMERGENCY_BREAK_GLASS',
-      doc ? doc.id : caseId,
-      doc ? 'DOCUMENT' : 'CASE',
-      'ACCESS_GRANTED',
-      `EMERGENCY BREAK-GLASS: Access granted under emergency protocol. Duration: ${duration}h. Reason: ${reason}. Justification: ${justification}`,
-      caseId
-    );
+    await api.recordAudit({
+      action: 'EMERGENCY_BREAK_GLASS',
+      targetId: doc ? doc.id : caseId,
+      targetType: doc ? 'DOCUMENT' : 'CASE',
+      result: 'ACCESS_GRANTED',
+      caseId,
+      details: `EMERGENCY BREAK-GLASS invoked for ${duration}h. Reason: ${reason} Justification: ${justification}`,
+    });
     setSubmitted(true);
   };
 

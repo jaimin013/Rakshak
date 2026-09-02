@@ -2,12 +2,12 @@
 
 import React, { useState } from 'react';
 import { EntityNode, EntityRelationship } from '@/types';
-import { aiService } from '@/lib/services/aiService';
+import { SEED_AI_ENTITIES, SEED_AI_RELATIONSHIPS } from '@/lib/seedData';
 import { Network, User, Car, Smartphone, MapPin, Building2, Shield, FileText, Info, ChevronRight } from 'lucide-react';
 
 export const EntityGraphView: React.FC<{ caseId: string }> = ({ caseId }) => {
-  const entities = aiService.getEntities();
-  const relationships = aiService.getRelationships();
+  const entities = SEED_AI_ENTITIES;
+  const relationships = SEED_AI_RELATIONSHIPS;
   const [selectedEntity, setSelectedEntity] = useState<EntityNode>(entities[0]);
 
   const getEntityIcon = (type: EntityNode['type']) => {
@@ -70,7 +70,7 @@ export const EntityGraphView: React.FC<{ caseId: string }> = ({ caseId }) => {
                     <Icon className="w-5 h-5" />
                   </div>
                   <span className="text-[11px] font-bold text-slate-100 truncate w-full">{node.name}</span>
-                  <span className="text-[9px] font-mono px-1.5 py-0.2 bg-gov-950 text-slate-400 rounded">
+                  <span className="text-[9px] font-mono px-1.5 py-0.5 bg-gov-950 text-slate-400 rounded">
                     {node.type}
                   </span>
                 </button>

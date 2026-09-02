@@ -2,30 +2,98 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --background: #070B19;
-  --foreground: #F4F7FC;
+@layer base {
+  :root {
+    --background: #070b19;
+    --foreground: #f4f7fc;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    color: var(--foreground);
+    background: var(--background);
+    font-family: var(--font-sans), system-ui, sans-serif;
+    overflow-x: hidden;
+  }
+
+  /* A visible focus ring is a baseline accessibility requirement for a
+     government system, and it is what makes the app keyboard-navigable on
+     stage without a mouse. */
+  :focus-visible {
+    outline: 2px solid theme('colors.gold.500');
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: theme('colors.gov.950');
+  }
+  ::-webkit-scrollbar-thumb {
+    background: theme('colors.gov.800');
+    border-radius: 4px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: theme('colors.gov.700');
+  }
 }
 
-body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Inter, system-ui, sans-serif;
-  overflow-x: hidden;
+@layer components {
+  /* Shared surfaces. Defined once so every panel in the product reads as one
+     system rather than 20 hand-tuned variants. */
+  .panel {
+    @apply bg-gov-900 border border-gov-800 rounded-lg shadow-gov-card;
+  }
+
+  .panel-header {
+    @apply flex items-center justify-between gap-3 px-4 py-3 border-b border-gov-800;
+  }
+
+  .panel-title {
+    @apply text-[13px] font-semibold tracking-wide text-slate-100 uppercase font-mono;
+  }
+
+  .field-label {
+    @apply block text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-1.5;
+  }
+
+  .input {
+    @apply w-full bg-gov-950 border border-gov-750 text-slate-100 rounded-md px-3 py-2.5 text-sm
+           placeholder:text-slate-500 focus:border-gold-500 outline-none transition-colors;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-gold-500 text-gov-950
+           text-[13px] font-bold hover:bg-gold-400 active:bg-gold-600 transition-colors
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-md bg-gov-850 border border-gov-700
+           text-slate-200 text-[13px] font-medium hover:bg-gov-800 hover:text-white transition-colors
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .mono-value {
+    @apply font-mono text-[12px] text-slate-300 break-all;
+  }
 }
 
-/* Custom Scrollbar for Enterprise Tables */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #0B132B;
-}
-::-webkit-scrollbar-thumb {
-  background: #1C2942;
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #2A3C5D;
+@layer utilities {
+  /* Honours the viewer's reduced-motion preference across every animation. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 }

@@ -12,3 +12,8 @@ code-review-graph.instruction.md
 node_modules/
 node_modules
 .next
+
+# Local vault tier: signing key and evidence objects. Never commit these —
+# the private signing key lives here.
+.rakshak/
+.env.local

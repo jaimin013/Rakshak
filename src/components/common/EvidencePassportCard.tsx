@@ -30,7 +30,7 @@ export const EvidencePassportCard: React.FC<{ doc: DocumentItem; onVerifyClick?:
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-mono font-bold text-gold-400 tracking-wider">DIGITAL EVIDENCE PASSPORT</span>
-              <span className="text-[10px] px-1.5 py-0.2 bg-gov-800 text-slate-300 rounded font-mono">
+              <span className="text-[10px] px-1.5 py-0.5 bg-gov-800 text-slate-300 rounded font-mono">
                 {doc.id}
               </span>
             </div>
