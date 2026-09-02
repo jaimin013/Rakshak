@@ -47,6 +47,15 @@ one, stop and say so instead of working around it.**
   No percentages, no confidence values.
 - `custody_events` is bitemporal: `occurred_at` (when it happened in the world)
   and `recorded_at` (when the system learned it) are both real and different.
+- Object Lock protects a **version**, not a key. A PUT to a locked key always
+  succeeds and creates a new version; a DELETE adds a delete marker. So every
+  read pins `document_versions.object_version_id`. Never read "latest by key".
+- The checkpoint signing key is **never generated on demand**. A key that
+  appears automatically also reappears automatically, silently invalidating
+  every checkpoint signed with the previous one. `pnpm keys:init` is explicit,
+  and `CHECKPOINT_KEY_PATH` resolves against `SAKSHYA_ROOT`, not the working
+  directory — Next's standalone server chdirs, and a relative path there
+  resolved to a different file in the web process than in the worker.
 
 ---
 
@@ -65,6 +74,10 @@ pnpm test                 # vitest — policy matrix and crypto tests
 pnpm db:generate          # drizzle-kit generate (schema -> SQL migration)
 pnpm db:migrate           # apply migrations
 pnpm db:studio            # drizzle-kit studio
+
+pnpm keys:init            # checkpoint signing key — explicit, never auto-generated
+pnpm setup                # db:migrate + keys:init + storage:bootstrap
+pnpm checkpoint:now       # sign a checkpoint immediately, without waiting for the worker
 
 pnpm demo:seed            # one realistic case, 4 users, 3 orgs, clearances
 pnpm demo:tamper          # prevented (object lock) + detected (HASH_MISMATCH)

@@ -19,12 +19,14 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file=.env.local --import tsx db/migrate.ts",
     "db:reset": "bash scripts/db-reset.sh",
+    "keys:init": "node --env-file=.env.local --import tsx scripts/keys-init.ts",
     "storage:bootstrap": "node --env-file=.env.local --import tsx scripts/bootstrap-storage.ts",
-    "setup": "pnpm db:migrate && pnpm storage:bootstrap",
+    "setup": "pnpm db:migrate && pnpm keys:init && pnpm storage:bootstrap",
     "db:studio": "drizzle-kit studio",
     "demo:seed": "node --env-file=.env.local --import tsx scripts/demo-seed.ts",
     "demo:tamper": "node --env-file=.env.local --import tsx scripts/demo-tamper.ts",
     "verify:all": "node --env-file=.env.local --import tsx scripts/verify-all.ts",
+    "checkpoint:now": "node --env-file=.env.local --import tsx scripts/checkpoint-now.ts",
     "ai:pull": "bash scripts/pull-models.sh"
   },
   "dependencies": {

@@ -8,6 +8,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { VersionGraph, formatBytes } from '@/components/documents/version-graph';
 import { CustodyTimeline } from '@/components/documents/custody-timeline';
+import { IntegrityPanel } from '@/components/documents/integrity-panel';
+import { verifyVersion } from '@/lib/verify';
+import { db } from '@/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +31,13 @@ export default async function DocumentPage({
 
   const record = await getDocument(actor, documentId);
   if (!record) notFound();
+
+  // Verified live on every page load, not read from a cached column. A stored
+  // "integrity status" is a claim about the past; this re-reads the object and
+  // recomputes the hash now.
+  const integrity = record.currentVersionId
+    ? await verifyVersion(db, record.currentVersionId)
+    : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -64,6 +74,8 @@ export default async function DocumentPage({
           </Button>
         ) : null}
       </header>
+
+      {integrity ? <IntegrityPanel result={integrity} /> : null}
 
       <Card>
         <CardHeader>
