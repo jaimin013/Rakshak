@@ -1,7 +1,6 @@
-import 'server-only';
 import { auditEvents, outbox } from '@/db/schema';
 import { canonicalJson, sha256Hex, type JsonValue } from '@/lib/crypto/hash';
-import type { Tx } from '@/db';
+import type { Tx } from '@/db/types';
 
 export type AuditAction = (typeof auditEvents.action.enumValues)[number];
 export type ResourceType = (typeof auditEvents.resourceType.enumValues)[number];

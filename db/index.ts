@@ -18,8 +18,6 @@ if (env().NODE_ENV !== 'production') globalForDb.__sakshyaPool = pool;
 
 export const db: NodePgDatabase<typeof schema> = drizzle(pool, { schema });
 
-export type Db = typeof db;
-/** The type of the handle passed into `db.transaction(async (tx) => ...)`. */
-export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+export type { Database, Tx, Conn } from './types';
 
 export { schema };

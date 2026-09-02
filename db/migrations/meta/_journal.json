@@ -15,6 +15,13 @@
       "when": 1788374138292,
       "tag": "0001_invariants",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1788376585633,
+      "tag": "0002_pin_object_version",
+      "breakpoints": true
     }
   ]
 }

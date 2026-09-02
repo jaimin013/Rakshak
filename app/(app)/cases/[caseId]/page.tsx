@@ -1,4 +1,6 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { FileText } from 'lucide-react';
 import { requireActor } from '@/lib/auth/session';
 import { getCase } from '@/lib/cases/queries';
 import { Badge } from '@/components/ui/badge';
@@ -36,18 +38,23 @@ export default async function CasePage({ params }: { params: Promise<{ caseId: s
       </header>
 
       <div className="grid gap-4 md:grid-cols-3">
-        <Card className="md:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-sm">Documents</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              {record.documentCount === 0
-                ? 'No documents you are cleared to see.'
-                : `${record.documentCount} document${record.documentCount === 1 ? '' : 's'} visible at your clearance.`}
-            </p>
-          </CardContent>
-        </Card>
+        <Link href={`/cases/${record.id}/documents`} className="md:col-span-2">
+          <Card className="h-full transition-colors hover:border-ring">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <FileText className="h-4 w-4 text-muted-foreground" aria-hidden />
+                Documents
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground">
+                {record.documentCount === 0
+                  ? 'No documents you are cleared to see. Register the first one.'
+                  : `${record.documentCount} document${record.documentCount === 1 ? '' : 's'} visible at your clearance.`}
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
 
         <Card>
           <CardHeader>

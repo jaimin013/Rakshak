@@ -1,6 +1,7 @@
 import 'server-only';
 import { headers } from 'next/headers';
 import { auth } from '@/auth';
+import { db } from '@/db';
 import { loadActor } from '@/lib/authz';
 import type { Actor } from '@/lib/authz/types';
 
@@ -25,7 +26,7 @@ export async function requireActor(): Promise<Actor> {
   const userId = session?.user?.id;
   if (!userId) throw new UnauthenticatedError();
 
-  const actor = await loadActor(userId);
+  const actor = await loadActor(db, userId);
   if (!actor) throw new UnauthenticatedError();
   return actor;
 }

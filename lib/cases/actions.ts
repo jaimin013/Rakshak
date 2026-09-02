@@ -116,10 +116,10 @@ export async function addCaseMember(
   if (!parsed.success) return { ok: false, error: 'Invalid input' };
   const { caseId, email, role } = parsed.data;
 
-  const resource = await loadCaseResource(caseId);
+  const resource = await loadCaseResource(db, caseId);
   if (!resource) return { ok: false, error: 'Case not found.' };
 
-  const decision = await authorize(actor, 'case:add_member', resource);
+  const decision = await authorize(db, actor, 'case:add_member', resource);
   if (!decision.allowed) {
     await db.transaction(async (tx) => {
       await writeAuditEvent(tx, {

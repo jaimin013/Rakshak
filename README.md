@@ -39,9 +39,18 @@ a mandatory `change_reason`, which the schema also enforces.
 and foreign-keyed to the transactional outbox, so there is no way to record an
 access without the event that publishes it landing in the same transaction.
 
-**The primary bucket is Object Lock, COMPLIANCE mode.** Not governance mode —
-compliance means the retention cannot be shortened or overridden by anyone,
-including the root credential.
+**The primary bucket is Object Lock, COMPLIANCE mode, and every read is pinned
+to a stored version id.** The second half is the part that is easy to get wrong.
+Object Lock protects a *version*, not a key, and versioning is a precondition of
+enabling it — so a `PUT` to a locked key is never refused. It creates a new
+current version, and a `DELETE` adds a delete marker. Neither destroys the
+retained original, so the bucket policy looks correct while a system that reads
+"the latest object at this key" quietly serves the attacker's bytes.
+
+SAKSHYA records the S3 version id of every object in
+`document_versions.object_version_id` and reads that exact version. What
+compliance mode genuinely refuses — proven by `pnpm demo:tamper` — is deleting
+the retained version itself, and that refusal binds the root credential too.
 
 You can verify all of the above yourself; see *Proving it* below.
 
@@ -89,12 +98,19 @@ pnpm demo:seed         # one realistic case, 4 users, 3 organisations
 pnpm demo:tamper       # prevention and detection, side by side
 ```
 
-`demo:tamper` runs two attacks. Against the primary bucket it tries to overwrite
-a locked object directly in MinIO, bypassing the application entirely — and
-MinIO refuses, because compliance-mode Object Lock binds the administrator too.
-Against a deliberately unlocked bucket it forces the same overwrite, and
-`/api/verify` returns `HASH_MISMATCH` along with the custody event that last
-touched the object. Prevented, and detected.
+`demo:tamper` attacks the vault directly with the root credential, bypassing the
+application entirely.
+
+Against the primary bucket it PUTs a forged object at a locked key, deletes the
+key, and then tries to delete the pinned version. The first two *succeed* and
+accomplish nothing — they only add a new version and a delete marker, while the
+application, reading its pinned version, still returns the original bytes. The
+third is refused outright: `Object is WORM protected and cannot be overwritten`.
+The drill prints what an unpinned read would have returned at each step, which
+is where a system that trusted the bucket policy alone would have failed.
+
+Against a deliberately unlocked bucket the same overwrite genuinely replaces the
+bytes, and verification reports `HASH_MISMATCH`. Prevented, and detected.
 
 Integrity is reported as a **deterministic state**, never a score: `VERIFIED`,
 or one of `HASH_MISMATCH`, `CUSTODY_GAP`, `CHECKPOINT_INVALID`,

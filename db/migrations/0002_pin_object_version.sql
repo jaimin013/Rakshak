@@ -1,0 +1,1 @@
+ALTER TABLE "document_versions" ADD COLUMN "object_version_id" text NOT NULL;

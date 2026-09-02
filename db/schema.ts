@@ -301,6 +301,20 @@ export const documentVersions = pgTable(
     parentVersionId: uuid('parent_version_id'),
     /** `originals/<sha[0:2]>/<sha[2:4]>/<sha>` — derived, never chosen. */
     objectKey: text('object_key').notNull(),
+    /**
+     * The S3 version id of the exact immutable object this row describes.
+     *
+     * Object Lock protects a *version*, not a key. With versioning enabled — and
+     * versioning is a precondition of Object Lock — anyone holding storage
+     * credentials can PUT a new current version at the same key, or add a delete
+     * marker. Neither destroys the retained original, but both shadow it, so a
+     * read of "the latest object at this key" would return the attacker's bytes.
+     *
+     * Pinning the version id closes that: every read fetches this exact version,
+     * which compliance-mode retention makes immutable and undeletable. Verified
+     * by `pnpm demo:tamper`.
+     */
+    objectVersionId: text('object_version_id').notNull(),
     sha256: text('sha256').notNull(),
     mimeType: text('mime_type').notNull(),
     sizeBytes: integer('size_bytes').notNull(),

@@ -1,6 +1,5 @@
-import 'server-only';
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
-import { db, type Tx } from '@/db';
+import type { Conn } from '@/db/types';
 import { accessRequests, caseMembers, cases, documents, organizations, users } from '@/db/schema';
 import { evaluate } from './policy';
 import type { Action, Actor, Decision, PolicyContext, Resource } from './types';
@@ -22,17 +21,16 @@ export { evaluate } from './policy';
  * a read transaction and from the search predicate builder.
  */
 export async function authorize(
+  conn: Conn,
   actor: Actor,
   action: Action,
   resource: Resource,
-  tx?: Tx,
 ): Promise<Decision> {
-  const context = await loadContext(actor, resource, tx);
+  const context = await loadContext(conn, actor, resource);
   return evaluate(actor, action, resource, context);
 }
 
-async function loadContext(actor: Actor, resource: Resource, tx?: Tx): Promise<PolicyContext> {
-  const conn = tx ?? db;
+async function loadContext(conn: Conn, actor: Actor, resource: Resource): Promise<PolicyContext> {
   const caseId = resource.kind === 'case' ? resource.id : resource.caseId;
 
   const [membership] = await conn
@@ -75,8 +73,7 @@ async function loadContext(actor: Actor, resource: Resource, tx?: Tx): Promise<P
 }
 
 /** Loads the actor's authorisation-relevant attributes. */
-export async function loadActor(userId: string, tx?: Tx): Promise<Actor | null> {
-  const conn = tx ?? db;
+export async function loadActor(conn: Conn, userId: string): Promise<Actor | null> {
   const [row] = await conn
     .select({
       id: users.id,
@@ -96,10 +93,9 @@ export async function loadActor(userId: string, tx?: Tx): Promise<Actor | null> 
 
 /** Loads a document as a policy resource, or null if it does not exist. */
 export async function loadDocumentResource(
+  conn: Conn,
   documentId: string,
-  tx?: Tx,
 ): Promise<Extract<Resource, { kind: 'document' }> | null> {
-  const conn = tx ?? db;
   const [row] = await conn
     .select({
       id: documents.id,
@@ -116,10 +112,9 @@ export async function loadDocumentResource(
 }
 
 export async function loadCaseResource(
+  conn: Conn,
   caseId: string,
-  tx?: Tx,
 ): Promise<Extract<Resource, { kind: 'case' }> | null> {
-  const conn = tx ?? db;
   const [row] = await conn
     .select({ id: cases.id, jurisdiction: cases.jurisdiction })
     .from(cases)
