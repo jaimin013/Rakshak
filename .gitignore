@@ -1,19 +1,24 @@
-# Added by code-review-graph
-.code-review-graph/
-.claude
-.code-review-graph.json
-.gemini
-.qoder
-AGENTS.md
-CLAUDE.md
-GEMINI.md
-mcp.json
-code-review-graph.instruction.md
 node_modules/
-node_modules
-.next
+.next/
+out/
+build/
+*.tsbuildinfo
+tsconfig.tsbuildinfo
 
-# Local vault tier: signing key and evidence objects. Never commit these —
-# the private signing key lives here.
-.rakshak/
+.env
 .env.local
+.env*.local
+legacy/.env.local
+
+# Checkpoint signing key — private, and losing it invalidates past signatures.
+.sakshya/
+
+.DS_Store
+*.log
+coverage/
+.vscode/*
+!.vscode/mcp.json
+
+# Knowledge graph database — rebuilt from source, not source itself.
+.code-review-graph/*.db
+.code-review-graph/*.db-*

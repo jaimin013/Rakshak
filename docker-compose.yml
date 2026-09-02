@@ -1,66 +1,137 @@
-# Full-stack RAKSHAK: the application against its primary storage tier.
+# SAKSHYA — six containers, no optional tiers.
 #
-# Without this stack the application still runs — `npm run dev` alone serves
-# everything from the local vault tier. Bringing this up switches the metadata
-# store to Postgres and the evidence vault to MinIO; the UI reports which tier
-# is live.
+# There is deliberately no "runs without Docker" fallback. Invariant 4 requires
+# the audit row and the document write to commit in one transaction, and only a
+# real database can promise that. A degraded mode would be a demo that quietly
+# stops proving the thing being demonstrated.
+
+name: sakshya
 
 services:
-  app:
+  web:
     build:
       context: .
       dockerfile: Dockerfile
-    ports:
-      - '3000:3000'
+      target: runner
+    command: ['node', 'server.js']
+    ports: ['3000:3000']
     environment:
-      DATABASE_URL: postgresql://rakshak_admin:rakshak_secure_pass@postgres:5432/rakshak_db
-      MINIO_ENDPOINT: http://minio:9000
-      MINIO_ACCESS_KEY: minioadmin
-      MINIO_SECRET_KEY: minioadmin
-      MINIO_BUCKET: rakshak-evidence-vault
+      NODE_ENV: production
+      DATABASE_URL: postgresql://sakshya:sakshya@postgres:5432/sakshya
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: sakshya
+      S3_SECRET_KEY: sakshya-secret
+      S3_BUCKET: sakshya-originals
+      S3_DEMO_BUCKET: sakshya-tamper-demo
+      OLLAMA_URL: http://ollama:11434
+      OCR_URL: http://ai:8000
+      AUTH_SECRET: ${AUTH_SECRET:-dev-only-secret-change-me-please}
+      AUTH_URL: http://localhost:3000
+      AUTH_TRUST_HOST: 'true'
     volumes:
-      # Persists the signing key so document signatures stay verifiable across restarts.
-      - rakshak_keys:/app/.rakshak
+      # The checkpoint signing key. Lose it and every past checkpoint signature
+      # stops verifying, so it outlives the container.
+      - checkpoint_keys:/app/.sakshya
     depends_on:
-      postgres:
-        condition: service_healthy
-      minio:
-        condition: service_healthy
+      postgres: { condition: service_healthy }
+      minio: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # pg-boss runs here and nowhere else. Jobs must never execute inside a
+  # Next.js request handler: a request that ends kills the work it started.
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: worker
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://sakshya:sakshya@postgres:5432/sakshya
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: sakshya
+      S3_SECRET_KEY: sakshya-secret
+      S3_BUCKET: sakshya-originals
+      S3_DEMO_BUCKET: sakshya-tamper-demo
+      OLLAMA_URL: http://ollama:11434
+      OCR_URL: http://ai:8000
+      AUTH_SECRET: ${AUTH_SECRET:-dev-only-secret-change-me-please}
+      WORKER_HEALTH_PORT: '8080'
+    volumes:
+      - checkpoint_keys:/app/.sakshya
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
 
   postgres:
-    image: pgvector/pgvector:pg16
-    ports:
-      - '5432:5432'
+    image: pgvector/pgvector:pg17
+    ports: ['5432:5432']
     environment:
-      POSTGRES_USER: rakshak_admin
-      POSTGRES_PASSWORD: rakshak_secure_pass
-      POSTGRES_DB: rakshak_db
+      POSTGRES_USER: sakshya
+      POSTGRES_PASSWORD: sakshya
+      POSTGRES_DB: sakshya
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U rakshak_admin -d rakshak_db']
+      test: ['CMD-SHELL', 'pg_isready -U sakshya -d sakshya']
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
 
+  # Object Lock is enabled per bucket at creation time, by lib/storage/bootstrap.
+  # Versioning is a precondition of Object Lock and is enabled with it.
   minio:
-    image: minio/minio:RELEASE.2024-01-18T22-51-28Z
-    ports:
-      - '9000:9000'
-      - '9001:9001'
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    ports: ['9000:9000', '9001:9001']
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      MINIO_ROOT_USER: sakshya
+      MINIO_ROOT_PASSWORD: sakshya-secret
     command: server /data --console-address ":9001"
     volumes:
       - miniodata:/data
     healthcheck:
-      test: ['CMD', 'mc', 'ready', 'local']
+      test: ['CMD-SHELL', 'mc ready local || exit 1']
       interval: 5s
       timeout: 5s
+      retries: 20
+
+  ai:
+    build:
+      context: ./ai
+    ports: ['8000:8000']
+    environment:
+      OCR_ENGINE: ${OCR_ENGINE:-auto}
+    healthcheck:
+      test: ['CMD-SHELL', 'python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(''http://127.0.0.1:8000/health'').status==200 else 1)"']
+      interval: 15s
+      timeout: 10s
       retries: 10
+      start_period: 60s
+
+  ollama:
+    image: ollama/ollama:latest
+    ports: ['11434:11434']
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ['CMD-SHELL', 'ollama list >/dev/null 2>&1 || exit 1']
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
 
 volumes:
   pgdata:
   miniodata:
-  rakshak_keys:
+  ollama_models:
+  checkpoint_keys:

@@ -1,7 +1,8 @@
 {
-  "extends": ["next/core-web-vitals"],
+  "extends": ["next/core-web-vitals", "next/typescript"],
+  "ignorePatterns": ["legacy/**", "ai/**"],
   "rules": {
-    "@next/next/no-img-element": "off"
-  },
-  "ignorePatterns": [".next/", "node_modules/", ".rakshak/"]
+    "@typescript-eslint/no-explicit-any": "error",
+    "@typescript-eslint/no-non-null-assertion": "error"
+  }
 }

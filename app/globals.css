@@ -1,0 +1,66 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * A records system, not a dashboard. The palette is deliberately restrained:
+ * paper-toned surfaces, one ink-blue accent, and colour reserved for integrity
+ * state — so green means "this hash verified", never "this button is nice".
+ */
+@layer base {
+  :root {
+    --background: 40 20% 97%;
+    --foreground: 222 25% 12%;
+    --surface: 0 0% 100%;
+    --muted: 40 12% 92%;
+    --muted-foreground: 222 10% 42%;
+    --border: 40 12% 86%;
+    --input: 40 12% 86%;
+    --primary: 222 58% 28%;
+    --primary-foreground: 0 0% 100%;
+    --ring: 222 58% 40%;
+
+    --verified: 152 45% 32%;
+    --breached: 0 62% 44%;
+    --pending: 38 78% 38%;
+
+    --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', monospace;
+  }
+
+  .dark {
+    --background: 222 30% 8%;
+    --foreground: 40 20% 94%;
+    --surface: 222 26% 12%;
+    --muted: 222 20% 18%;
+    --muted-foreground: 222 10% 65%;
+    --border: 222 20% 20%;
+    --input: 222 20% 20%;
+    --primary: 214 80% 68%;
+    --primary-foreground: 222 40% 10%;
+    --ring: 214 80% 60%;
+
+    --verified: 152 48% 55%;
+    --breached: 0 72% 66%;
+    --pending: 38 84% 60%;
+  }
+
+  * {
+    border-color: hsl(var(--border));
+  }
+
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Hashes are read character by character in this system. Never proportional. */
+  .hash {
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
+    letter-spacing: -0.01em;
+    word-break: break-all;
+  }
+}
