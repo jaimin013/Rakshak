@@ -1,0 +1,14 @@
+# Added by code-review-graph
+.code-review-graph/
+.claude
+.code-review-graph.json
+.gemini
+.qoder
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+mcp.json
+code-review-graph.instruction.md
+node_modules/
+node_modules
+.next
