@@ -8,6 +8,7 @@ import { db } from '@/db';
 import { caseMembers, cases, custodyEvents, users } from '@/db/schema';
 import { writeAuditEvent } from '@/lib/audit/write';
 import { authorize, loadCaseResource } from '@/lib/authz';
+import { instantiateAtRegistration } from '@/lib/bnss/deadlines';
 import { requestContext, requireActor } from '@/lib/auth/session';
 
 /** Zod-validated at the boundary, per the project conventions. */
@@ -76,6 +77,10 @@ export async function createCase(_prev: ActionResult | null, formData: FormData)
         occurredAt: input.openedAt,
         reason: `FIR ${input.firId} registered at ${input.policeStation}`,
       });
+
+      // In the same transaction as the case: a case cannot exist without its
+      // statutory clocks, so nobody has to remember to start them.
+      await instantiateAtRegistration(tx, created.id, input.openedAt, input);
 
       await writeAuditEvent(tx, {
         actorId: actor.id,

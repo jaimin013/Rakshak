@@ -6,6 +6,7 @@ import { outboxBacklog, runOutboxPublish } from './jobs/outbox-publish';
 import { runOcr, type OcrJobData } from './jobs/ocr';
 import { runEmbed, type EmbedJobData } from './jobs/embed';
 import { runReindexSweep, stuckCount, unindexedCount } from './jobs/reindex-sweep';
+import { runDeadlineSweep } from './jobs/deadline-sweep';
 
 /**
  * The job runner. It is a separate long-lived process on purpose.
@@ -110,6 +111,21 @@ async function main(): Promise<void> {
     }
   });
   await boss.schedule(QUEUES.reindexSweep, '*/10 * * * *');
+
+  // --- BNSS statutory clock -------------------------------------------------
+  // Hourly, so a transition is dated to the hour. Every change is audited:
+  // "became breached at 14:00" is the record a default-bail application turns
+  // on, and it cannot be reconstructed later from the current state alone.
+  await boss.work(QUEUES.deadlineSweep, async () => {
+    const result = await runDeadlineSweep(db);
+    if (result.transitioned > 0) {
+      console.log(
+        `[deadlines] ${result.transitioned} transition(s) across ${result.examined} deadline(s)` +
+          (result.breached > 0 ? `, ${result.breached} newly BREACHED` : ''),
+      );
+    }
+  });
+  await boss.schedule(QUEUES.deadlineSweep, '0 * * * *');
 
   // --- Merkle checkpoints ---------------------------------------------------
   await boss.work(QUEUES.merkleCheckpoint, async () => {

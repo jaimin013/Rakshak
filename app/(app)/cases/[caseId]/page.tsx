@@ -1,8 +1,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { FileText, Sparkles } from 'lucide-react';
+import { CalendarClock, FileText, GitBranch, Sparkles } from 'lucide-react';
 import { requireActor } from '@/lib/auth/session';
 import { getCase } from '@/lib/cases/queries';
+import { db } from '@/db';
+import { deadlineSummary } from '@/lib/bnss/deadlines';
+import { DeadlineWidget } from '@/components/bnss/deadline-list';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
@@ -17,6 +20,8 @@ export default async function CasePage({ params }: { params: Promise<{ caseId: s
   // confirm that a case exists.
   const record = await getCase(actor, caseId);
   if (!record) notFound();
+
+  const deadlines = await deadlineSummary(db, caseId);
 
   return (
     <div className="flex flex-col gap-6">
@@ -36,6 +41,8 @@ export default async function CasePage({ params }: { params: Promise<{ caseId: s
           })}
         </p>
       </header>
+
+      <DeadlineWidget summary={deadlines} />
 
       <div className="grid gap-4 md:grid-cols-3">
         <Link href={`/cases/${record.id}/documents`} className="md:col-span-2">
@@ -77,6 +84,44 @@ export default async function CasePage({ params }: { params: Promise<{ caseId: s
             </p>
           </CardContent>
         </Card>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Link href={`/cases/${record.id}/deadlines`}>
+          <Card className="h-full p-4 transition-colors hover:border-ring">
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <CalendarClock className="h-4 w-4 text-muted-foreground" aria-hidden />
+              Statutory clock
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              BNSS deadlines, each citing its section.
+            </p>
+          </Card>
+        </Link>
+
+        <Link href={`/cases/${record.id}/custody`}>
+          <Card className="h-full p-4 transition-colors hover:border-ring">
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <GitBranch className="h-4 w-4 text-muted-foreground" aria-hidden />
+              Chain of custody
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Every handover, with both dates.
+            </p>
+          </Card>
+        </Link>
+
+        <Link href={`/audit?case=${record.id}`}>
+          <Card className="h-full p-4 transition-colors hover:border-ring">
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <FileText className="h-4 w-4 text-muted-foreground" aria-hidden />
+              Audit log
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Every access, checkpoint-attested.
+            </p>
+          </Card>
+        </Link>
       </div>
 
       <Link href={`/cases/${record.id}/ask`}>

@@ -4,6 +4,7 @@ import { custodyEvents, documentVersions, documents } from '@/db/schema';
 import { writeAuditEvent } from '@/lib/audit/write';
 import { objectKeyFor, putOriginal } from '@/lib/storage/cas';
 import { sanitiseUpload } from './sanitise';
+import { satisfyByDocument } from '@/lib/bnss/deadlines';
 import type { Actor } from '@/lib/authz/types';
 import type { Classification } from '@/lib/authz/classification';
 
@@ -110,6 +111,17 @@ export async function ingestDocument(
       reason: `Registered as ${input.docType.replace(/_/g, ' ').toLowerCase()}`,
     });
 
+    // Filing a chargesheet is what discharges the chargesheet deadline.
+    // Requiring a separate tick would leave the dashboard wrong until someone
+    // remembered to make it right.
+    const satisfied = await satisfyByDocument(
+      tx,
+      input.caseId,
+      document.id,
+      input.docType,
+      input.occurredAt,
+    );
+
     await writeAuditEvent(tx, {
       actorId: actor.id,
       action: 'DOCUMENT_UPLOAD',
@@ -127,6 +139,7 @@ export async function ingestDocument(
         classification: input.classification,
         deduplicated: stored.deduplicated,
         sanitisedFrom: sanitised.sanitisedFrom,
+        satisfiedDeadlines: satisfied,
       },
     });
 

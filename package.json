@@ -24,6 +24,7 @@
     "setup": "pnpm db:migrate && pnpm keys:init && pnpm storage:bootstrap",
     "db:studio": "drizzle-kit studio",
     "demo:seed": "node --env-file=.env.local --import tsx scripts/demo-seed.ts",
+    "deadlines:backfill": "node --env-file=.env.local --import tsx scripts/backfill-deadlines.ts",
     "demo:tamper": "node --env-file=.env.local --import tsx scripts/demo-tamper.ts",
     "verify:all": "node --env-file=.env.local --import tsx scripts/verify-all.ts",
     "reindex": "node --env-file=.env.local --import tsx scripts/reindex.ts",
