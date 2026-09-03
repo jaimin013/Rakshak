@@ -19,6 +19,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file=.env.local --import tsx db/migrate.ts",
     "db:reset": "bash scripts/db-reset.sh",
+    "db:test:setup": "bash scripts/test-db-setup.sh",
     "keys:init": "node --env-file=.env.local --import tsx scripts/keys-init.ts",
     "storage:bootstrap": "node --env-file=.env.local --import tsx scripts/bootstrap-storage.ts",
     "setup": "pnpm db:migrate && pnpm keys:init && pnpm storage:bootstrap",

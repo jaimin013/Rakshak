@@ -66,6 +66,10 @@ one, stop and say so instead of working around it.**
   never retry). Without that distinction the sweep re-enqueues corrupt files
   forever. `document_indexing` is the sweep's memory; `needsAttention` on the
   worker's health endpoint is what a person should look at.
+- Tests run on **`sakshya_test`**, never the demo database. Their fixtures
+  insert into append-only tables that refuse DELETE, so they cannot be cleaned
+  up — sharing a database leaves them as permanent `OBJECT_MISSING` rows and
+  makes `verify:all` report failures on a healthy system.
 - **Keycloak authenticates; SAKSHYA authorises.** Roles in the token are not
   consulted for access decisions — clearance and case membership are read from
   the database per request, so a revocation takes effect immediately. A Keycloak
@@ -94,7 +98,8 @@ pnpm worker:dev           # pg-boss worker, separate long-lived process
 pnpm build                # production build
 pnpm typecheck            # tsc --noEmit, strict
 pnpm lint
-pnpm test                 # vitest — policy matrix and crypto tests
+pnpm db:test:setup        # once — tests use a separate sakshya_test database
+pnpm test                 # vitest — policy matrix, crypto, search, pipeline
 
 pnpm db:generate          # drizzle-kit generate (schema -> SQL migration)
 pnpm db:migrate           # apply migrations

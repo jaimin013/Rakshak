@@ -37,4 +37,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN mkdir -p /app/.sakshya
 EXPOSE 8080
-CMD ["pnpm", "exec", "tsx", "worker/index.ts"]
+# node directly, not `pnpm exec`: corepack resolves pnpm from the network on
+# first use, and this container has none. tsx is already in node_modules and
+# honours the tsconfig path aliases.
+CMD ["node", "--import", "tsx", "worker/index.ts"]
