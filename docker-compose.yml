@@ -5,6 +5,25 @@
 # real database can promise that. A degraded mode would be a demo that quietly
 # stops proving the thing being demonstrated.
 
+# ---------------------------------------------------------------------------
+# LAN deployment
+#
+# Set SAKSHYA_HOST in .env to the address other machines will use — an IP or a
+# hostname they can resolve. Everything browser-facing derives from it:
+#
+#   SAKSHYA_HOST=192.168.1.10   docker compose up -d   →  http://192.168.1.10:3000
+#
+# It defaults to localhost, so a single-machine demo needs no configuration.
+# `pnpm host:set` detects the address, writes it, and updates Keycloak's
+# redirect URIs, which cannot be inferred at import time.
+#
+# Only two ports are published to the network: the application and Keycloak.
+# Postgres, MinIO, Ollama and the OCR sidecar bind to the loopback interface
+# only. They hold the evidence and the credentials, nothing outside this host
+# needs to reach them, and every document byte already streams through the
+# application so that it can be authorised and recorded.
+# ---------------------------------------------------------------------------
+
 name: sakshya
 
 services:
@@ -14,7 +33,7 @@ services:
       dockerfile: Dockerfile
       target: runner
     command: ['node', 'server.js']
-    ports: ['3000:3000']
+    ports: ['${SAKSHYA_BIND:-0.0.0.0}:${SAKSHYA_PORT:-3000}:3000']
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://sakshya:sakshya@postgres:5432/sakshya
@@ -26,15 +45,20 @@ services:
       OLLAMA_URL: http://ollama:11434
       OCR_URL: http://ai:8000
       AUTH_SECRET: ${AUTH_SECRET:-dev-only-secret-change-me-please}
-      AUTH_URL: http://localhost:3000
+      AUTH_URL: http://${SAKSHYA_HOST:-localhost}:${SAKSHYA_PORT:-3000}
       AUTH_TRUST_HOST: 'true'
       AUTH_PROVIDER: ${AUTH_PROVIDER:-keycloak}
-      # The issuer must be reachable at the same URL from the browser and from
-      # the server, or the token's `iss` will not match on validation.
-      KEYCLOAK_ISSUER: http://localhost:8081/realms/sakshya
+      # The issuer must be identical from the browser and from this container,
+      # or the token's `iss` will not match on validation. That is why one
+      # variable feeds both, rather than an internal name here and a public one
+      # in the browser.
+      KEYCLOAK_ISSUER: http://${SAKSHYA_HOST:-localhost}:${KEYCLOAK_PORT:-8081}/realms/sakshya
       KEYCLOAK_CLIENT_ID: sakshya-web
       KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:-sakshya-dev-client-secret}
     extra_hosts:
+      # Only meaningful when SAKSHYA_HOST is literally "localhost": inside a
+      # container that would resolve to the container itself, not to Keycloak.
+      # With a real address or hostname this mapping is simply unused.
       - 'localhost:host-gateway'
     volumes:
       # The checkpoint signing key. Lose it and every past checkpoint signature
@@ -84,7 +108,7 @@ services:
 
   postgres:
     image: pgvector/pgvector:pg17
-    ports: ['5432:5432']
+    ports: ['127.0.0.1:5432:5432']
     environment:
       POSTGRES_USER: sakshya
       POSTGRES_PASSWORD: sakshya
@@ -103,7 +127,7 @@ services:
   # Versioning is a precondition of Object Lock and is enabled with it.
   minio:
     image: minio/minio:RELEASE.2025-04-22T22-12-26Z
-    ports: ['9000:9000', '9001:9001']
+    ports: ['127.0.0.1:9000:9000', '127.0.0.1:9001:9001']
     environment:
       MINIO_ROOT_USER: sakshya
       MINIO_ROOT_PASSWORD: sakshya-secret
@@ -122,7 +146,7 @@ services:
       # This host's BuildKit sandbox has no DNS, so apt cannot resolve inside
       # the default build network. Building on the host network is the fix.
       network: host
-    ports: ['8000:8000']
+    ports: ['127.0.0.1:8000:8000']
     environment:
       OCR_ENGINE: ${OCR_ENGINE:-auto}
     healthcheck:
@@ -139,7 +163,7 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
     command: ['start-dev', '--import-realm']
-    ports: ['8081:8080']
+    ports: ['${SAKSHYA_BIND:-0.0.0.0}:${KEYCLOAK_PORT:-8081}:8080']
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
@@ -149,7 +173,7 @@ services:
       # Host header, so reaching it as 127.0.0.1 mints tokens whose issuer does
       # not match one minted via localhost, and validation fails with an
       # "unexpected iss" that looks nothing like a hostname problem.
-      KC_HOSTNAME: http://localhost:8081
+      KC_HOSTNAME: http://${SAKSHYA_HOST:-localhost}:${KEYCLOAK_PORT:-8081}
       KC_HOSTNAME_STRICT: 'false'
       # Its own database in the Postgres already running, rather than the
       # development-only H2 file store.
@@ -173,7 +197,7 @@ services:
 
   ollama:
     image: ollama/ollama:latest
-    ports: ['11434:11434']
+    ports: ['127.0.0.1:11434:11434']
     volumes:
       - ollama_models:/root/.ollama
     healthcheck:

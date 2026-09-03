@@ -70,6 +70,11 @@ one, stop and say so instead of working around it.**
   insert into append-only tables that refuse DELETE, so they cannot be cleaned
   up — sharing a database leaves them as permanent `OBJECT_MISSING` rows and
   makes `verify:all` report failures on a healthy system.
+- Every browser-facing URL derives from **`SAKSHYA_HOST`**. `AUTH_URL` and
+  `KEYCLOAK_ISSUER` must agree on the host or sign-in fails with an opaque
+  "unexpected iss"; `/api/health` reports both and flags a mismatch. Only the
+  app and Keycloak are published to the network — the data services bind to
+  loopback.
 - **Keycloak authenticates; SAKSHYA authorises.** Roles in the token are not
   consulted for access decisions — clearance and case membership are read from
   the database per request, so a revocation takes effect immediately. A Keycloak
@@ -120,6 +125,9 @@ pnpm ai:pull              # pull the Ollama models into the running container
 ```
 
 ```bash
+pnpm host:set             # make it reachable across the LAN (writes .env,
+                          # updates Keycloak redirect URIs)
+
 docker compose up -d      # web, worker, postgres, minio, ai, ollama, keycloak
 docker compose ps
 docker compose logs -f worker

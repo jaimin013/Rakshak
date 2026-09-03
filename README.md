@@ -79,6 +79,38 @@ honestly without it: the hash comparison still runs and the response says the
 signature cannot be checked here, rather than failing. Sign in through Keycloak with any seeded account
 (`m.vasavada` / `sakshya-demo`); its admin console is on <http://localhost:8081>.
 
+### Running it on a network
+
+By default everything is `localhost` and needs no configuration. To make it
+reachable from other machines:
+
+```bash
+pnpm host:set                  # detect this machine's LAN address
+pnpm host:set 192.168.1.10     # or name one
+pnpm host:set sakshya.lan      # or a hostname the network resolves
+```
+
+That writes `SAKSHYA_HOST` to `.env`, recreates the two browser-facing
+containers, and updates Keycloak's registered redirect URIs — which cannot be
+inferred at realm-import time, and which Keycloak is right to insist on, since
+that check is what stops an attacker having an authorisation code redirected to
+themselves. Existing entries are kept, so the demo keeps working on `localhost`
+as well.
+
+Two addresses have to agree or single sign-on fails: Keycloak stamps `iss` into
+every token from its own hostname, and the application validates it against the
+issuer it was configured with. Both derive from `SAKSHYA_HOST`, and
+`/api/health` reports them side by side with a `consistent` flag — because an
+issuer mismatch otherwise surfaces as `unexpected iss (issuer) response
+parameter value`, which reads like a code fault rather than a hostname.
+
+**Only two ports are published to the network**: the application on 3000 and
+Keycloak on 8081. Postgres, MinIO, Ollama and the OCR sidecar bind to loopback
+only. They hold the evidence and the credentials, nothing off the host needs to
+reach them, and every document byte already streams through the application so
+that it can be authorised and recorded (invariant 3). Exposing Postgres to a
+police LAN with a demo password would undo that in one line.
+
 ### Identity and authorisation are separate
 
 Keycloak answers *who is this*. SAKSHYA answers *what may they see*, and never

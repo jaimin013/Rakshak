@@ -15,6 +15,21 @@ export interface HealthReport {
   status: DependencyStatus;
   checkedAt: string;
   dependencies: DependencyReport[];
+  /**
+   * The addresses this deployment believes it is reachable at.
+   *
+   * Reported because a mismatch between them is invisible until someone tries
+   * to sign in: Keycloak stamps `iss` from its own hostname and the app
+   * validates it against the issuer configured here, so two different spellings
+   * of the same host fail with an error that reads as a code fault. Seeing both
+   * side by side turns that into a five-second diagnosis.
+   */
+  addresses: {
+    appUrl: string;
+    issuer: string | null;
+    /** False when the two disagree on host, which will break sign-in. */
+    consistent: boolean;
+  };
 }
 
 const PROBE_TIMEOUT_MS = 3_000;
@@ -117,11 +132,31 @@ export async function checkHealth(): Promise<HealthReport> {
   ]);
 
   const dependencies = [postgres, minio, ollama, ocr];
+
+  const issuer = config.KEYCLOAK_ISSUER ?? null;
+  const consistent =
+    config.AUTH_PROVIDER !== 'keycloak' ||
+    issuer === null ||
+    hostOf(issuer) === hostOf(config.AUTH_URL);
   const status: DependencyStatus = dependencies.some((d) => d.required && d.status === 'down')
     ? 'down'
     : dependencies.some((d) => d.status !== 'up')
       ? 'degraded'
       : 'up';
 
-  return { status, checkedAt: new Date().toISOString(), dependencies };
+  return {
+    status,
+    checkedAt: new Date().toISOString(),
+    dependencies,
+    addresses: { appUrl: config.AUTH_URL, issuer, consistent },
+  };
+}
+
+/** Hostname only: ports legitimately differ between the app and the issuer. */
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
 }

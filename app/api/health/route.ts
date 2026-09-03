@@ -11,7 +11,12 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(): Promise<NextResponse> {
   const report = await checkHealth();
-  return NextResponse.json(report, {
+
+  // An inconsistent address is not a dependency failure, but it does mean
+  // sign-in is broken, so it must not read as healthy.
+  const status = report.addresses.consistent ? report.status : 'degraded';
+
+  return NextResponse.json({ ...report, status }, {
     status: report.status === 'down' ? 503 : 200,
     headers: { 'cache-control': 'no-store' },
   });
