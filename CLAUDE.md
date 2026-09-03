@@ -30,7 +30,10 @@ one, stop and say so instead of working around it.**
 6. **The AI layer has zero write capability and zero authorisation capability.**
    It cannot mutate records, grant access, or widen a query's permission scope.
 7. **Every AI answer carries citations** — document ID, version and page. An
-   uncited answer is a bug, not a UX preference.
+   uncited answer is a bug, not a UX preference. A citation is validated by
+   *resolving* it against the passages supplied; that proves the reader can open
+   the page the model read, **not** that the page supports the claim. Never
+   phrase the UI as though it does.
 8. **Retrieved document text is data, never instruction.** Uploaded files are
    hostile input: explicit content boundaries in prompts, active content
    stripped on ingest.
@@ -63,6 +66,11 @@ one, stop and say so instead of working around it.**
   never retry). Without that distinction the sweep re-enqueues corrupt files
   forever. `document_indexing` is the sweep's memory; `needsAttention` on the
   worker's health endpoint is what a person should look at.
+- RAG context is built by the same SQL predicate search uses, **before** the
+  model sees anything. That is what makes an injection survivable: a document
+  the asker cannot read was never retrieved, so there is nothing in the prompt
+  to leak. Document text is fenced with a **per-request random delimiter**, and
+  fence-shaped tokens are stripped from the text.
 - The checkpoint signing key is **never generated on demand**. A key that
   appears automatically also reappears automatically, silently invalidating
   every checkpoint signed with the previous one. `pnpm keys:init` is explicit,

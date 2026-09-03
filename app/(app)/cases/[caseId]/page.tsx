@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { FileText } from 'lucide-react';
+import { FileText, Sparkles } from 'lucide-react';
 import { requireActor } from '@/lib/auth/session';
 import { getCase } from '@/lib/cases/queries';
 import { Badge } from '@/components/ui/badge';
@@ -78,6 +78,23 @@ export default async function CasePage({ params }: { params: Promise<{ caseId: s
           </CardContent>
         </Card>
       </div>
+
+      <Link href={`/cases/${record.id}/ask`}>
+        <Card className="transition-colors hover:border-ring">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <Sparkles className="h-4 w-4 text-primary" aria-hidden />
+              Ask about this case
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">
+              Question the documents you are cleared to read. Every answer cites the document
+              and page it came from — advisory only, never a legal conclusion.
+            </p>
+          </CardContent>
+        </Card>
+      </Link>
 
       <Card>
         <CardHeader>
