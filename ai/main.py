@@ -209,8 +209,19 @@ def _apply_watermark(image, text: str):
         font = ImageFont.load_default()
         small = font
 
-    step_x = max(image.width // 2, 320)
-    step_y = max(image.height // 5, 240)
+    # Spaced by the mark's own measured width, not by a fraction of the page.
+    # A fixed fraction lets long names overlap into each other, which renders
+    # as a smear rather than as a legible attribution — and an illegible
+    # watermark identifies nobody.
+    try:
+        box = draw.textbbox((0, 0), text, font=font)
+        text_w, text_h = box[2] - box[0], box[3] - box[1]
+    except Exception:
+        text_w, text_h = image.width // 2, 40
+
+    step_x = text_w + max(120, image.width // 12)
+    step_y = text_h + max(150, image.height // 9)
+
     for x in range(-step_x, image.width + step_x, step_x):
         for y in range(-step_y, image.height + step_y, step_y):
             draw.text((x, y), text, font=font, fill=(90, 90, 120, 42))

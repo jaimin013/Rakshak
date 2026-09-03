@@ -5,6 +5,20 @@ import { caseMembers, cases, documents, users } from '@/db/schema';
 import { visibilityPredicate } from '@/lib/authz/predicate';
 import type { Actor } from '@/lib/authz/types';
 
+/**
+ * Correlated subqueries below write their outer references as explicit
+ * qualified identifiers — `"cases"."id"` — rather than interpolating the
+ * Drizzle column.
+ *
+ * This is not style. Interpolating `${cases.id}` renders as the bare `"id"`
+ * when the outer query has a single table, and inside a subquery over
+ * `documents d` that bare name binds to `d.id`. The condition silently becomes
+ * `d.case_id = d.id`, which is never true, and every count returns zero. It is
+ * a correctness bug that produces a plausible number rather than an error:
+ * found only by noticing a case list reporting "0 documents" beside a case
+ * holding nine.
+ */
+
 export interface CaseSummary {
   id: string;
   caseNumber: string;
@@ -29,7 +43,7 @@ export interface CaseSummary {
  * disclose the existence of records above their clearance.
  */
 export async function listCases(actor: Actor): Promise<CaseSummary[]> {
-  const predicate = visibilityPredicate(actor, sql`${cases.id}`);
+  const predicate = visibilityPredicate(actor, sql`"cases"."id"`);
 
   return db
     .select({
@@ -45,13 +59,13 @@ export async function listCases(actor: Actor): Promise<CaseSummary[]> {
       openedAt: cases.openedAt,
       documentCount: sql<number>`(
         SELECT count(*)::int FROM documents d
-         WHERE d.case_id = ${cases.id}
+         WHERE d.case_id = "cases"."id"
            AND d.status <> 'INGESTING'
            AND (${visibilityPredicate(actor, sql`d.case_id`, sql`d.classification`)})
       )`,
       role: sql<string | null>`(
         SELECT cm.role FROM case_members cm
-         WHERE cm.case_id = ${cases.id} AND cm.user_id = ${actor.id}::uuid
+         WHERE cm.case_id = "cases"."id" AND cm.user_id = ${actor.id}::uuid
            AND cm.unassigned_at IS NULL
          LIMIT 1
       )`,
@@ -84,19 +98,19 @@ export async function getCase(actor: Actor, caseId: string): Promise<CaseDetail 
       createdByName: users.name,
       documentCount: sql<number>`(
         SELECT count(*)::int FROM documents d
-         WHERE d.case_id = ${cases.id}
+         WHERE d.case_id = "cases"."id"
            AND d.status <> 'INGESTING'
            AND (${visibilityPredicate(actor, sql`d.case_id`, sql`d.classification`)})
       )`,
       role: sql<string | null>`(
         SELECT cm.role FROM case_members cm
-         WHERE cm.case_id = ${cases.id} AND cm.user_id = ${actor.id}::uuid
+         WHERE cm.case_id = "cases"."id" AND cm.user_id = ${actor.id}::uuid
            AND cm.unassigned_at IS NULL LIMIT 1
       )`,
     })
     .from(cases)
     .innerJoin(users, eq(cases.createdBy, users.id))
-    .where(and(eq(cases.id, caseId), visibilityPredicate(actor, sql`${cases.id}`)))
+    .where(and(eq(cases.id, caseId), visibilityPredicate(actor, sql`"cases"."id"`)))
     .limit(1);
 
   if (!summary) return null;

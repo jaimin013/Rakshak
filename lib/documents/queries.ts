@@ -15,6 +15,19 @@ import { visibilityPredicate } from '@/lib/authz/predicate';
 import type { Actor } from '@/lib/authz/types';
 import type { Classification } from '@/lib/authz/classification';
 
+/**
+ * Correlated subqueries below write their outer references as explicit
+ * qualified identifiers — `"documents"."id"` — rather than interpolating the
+ * Drizzle column.
+ *
+ * This is not style. Interpolating `${cases.id}` renders as the bare `"id"`
+ * when the outer query has a single table, and inside a subquery over
+ * `document_versions dv` that bare name binds to `d.id`. The condition silently becomes
+ * `dv.document_id = dv.id`, which is never true, and every count returns zero. It is
+ * a correctness bug that produces a plausible number rather than an error:
+ * found only by noticing a count that was plausible and wrong.
+ */
+
 export interface DocumentSummary {
   id: string;
   caseId: string;
@@ -51,19 +64,19 @@ export async function listDocuments(actor: Actor, caseId: string): Promise<Docum
       createdByName: users.name,
       currentVersionId: documents.currentVersionId,
       versionCount: sql<number>`(
-        SELECT count(*)::int FROM document_versions dv WHERE dv.document_id = ${documents.id}
+        SELECT count(*)::int FROM document_versions dv WHERE dv.document_id = "documents"."id"
       )`,
       currentVersionNo: sql<number | null>`(
-        SELECT dv.version_no FROM document_versions dv WHERE dv.id = ${documents.currentVersionId}
+        SELECT dv.version_no FROM document_versions dv WHERE dv.id = "documents"."current_version_id"
       )`,
       currentSha256: sql<string | null>`(
-        SELECT dv.sha256 FROM document_versions dv WHERE dv.id = ${documents.currentVersionId}
+        SELECT dv.sha256 FROM document_versions dv WHERE dv.id = "documents"."current_version_id"
       )`,
       sizeBytes: sql<number | null>`(
-        SELECT dv.size_bytes FROM document_versions dv WHERE dv.id = ${documents.currentVersionId}
+        SELECT dv.size_bytes FROM document_versions dv WHERE dv.id = "documents"."current_version_id"
       )`,
       mimeType: sql<string | null>`(
-        SELECT dv.mime_type FROM document_versions dv WHERE dv.id = ${documents.currentVersionId}
+        SELECT dv.mime_type FROM document_versions dv WHERE dv.id = "documents"."current_version_id"
       )`,
     })
     .from(documents)
@@ -71,7 +84,7 @@ export async function listDocuments(actor: Actor, caseId: string): Promise<Docum
     .where(
       and(
         eq(documents.caseId, caseId),
-        visibilityPredicate(actor, sql`${documents.caseId}`, sql`${documents.classification}`),
+        visibilityPredicate(actor, sql`"documents"."case_id"`, sql`"documents"."classification"`),
       ),
     )
     .orderBy(desc(documents.createdAt));
@@ -147,19 +160,19 @@ export async function getDocument(
       jurisdiction: cases.jurisdiction,
       caseNumber: cases.caseNumber,
       versionCount: sql<number>`(
-        SELECT count(*)::int FROM document_versions dv WHERE dv.document_id = ${documents.id}
+        SELECT count(*)::int FROM document_versions dv WHERE dv.document_id = "documents"."id"
       )`,
       currentVersionNo: sql<number | null>`(
-        SELECT dv.version_no FROM document_versions dv WHERE dv.id = ${documents.currentVersionId}
+        SELECT dv.version_no FROM document_versions dv WHERE dv.id = "documents"."current_version_id"
       )`,
       currentSha256: sql<string | null>`(
-        SELECT dv.sha256 FROM document_versions dv WHERE dv.id = ${documents.currentVersionId}
+        SELECT dv.sha256 FROM document_versions dv WHERE dv.id = "documents"."current_version_id"
       )`,
       sizeBytes: sql<number | null>`(
-        SELECT dv.size_bytes FROM document_versions dv WHERE dv.id = ${documents.currentVersionId}
+        SELECT dv.size_bytes FROM document_versions dv WHERE dv.id = "documents"."current_version_id"
       )`,
       mimeType: sql<string | null>`(
-        SELECT dv.mime_type FROM document_versions dv WHERE dv.id = ${documents.currentVersionId}
+        SELECT dv.mime_type FROM document_versions dv WHERE dv.id = "documents"."current_version_id"
       )`,
     })
     .from(documents)
@@ -168,7 +181,7 @@ export async function getDocument(
     .where(
       and(
         eq(documents.id, documentId),
-        visibilityPredicate(actor, sql`${documents.caseId}`, sql`${documents.classification}`),
+        visibilityPredicate(actor, sql`"documents"."case_id"`, sql`"documents"."classification"`),
       ),
     )
     .limit(1);
@@ -195,8 +208,8 @@ export async function getDocument(
     .where(eq(documentVersions.documentId, documentId))
     .orderBy(desc(documentVersions.versionNo));
 
-  const fromUser = sql<string | null>`(SELECT u.name FROM users u WHERE u.id = ${custodyEvents.fromUser})`;
-  const toUser = sql<string | null>`(SELECT u.name FROM users u WHERE u.id = ${custodyEvents.toUser})`;
+  const fromUser = sql<string | null>`(SELECT u.name FROM users u WHERE u.id = "custody_events"."from_user")`;
+  const toUser = sql<string | null>`(SELECT u.name FROM users u WHERE u.id = "custody_events"."to_user")`;
 
   const custody = await db
     .select({
@@ -208,7 +221,7 @@ export async function getDocument(
       recordedAt: custodyEvents.recordedAt,
       reason: custodyEvents.reason,
       versionNo: sql<number | null>`(
-        SELECT dv.version_no FROM document_versions dv WHERE dv.id = ${custodyEvents.versionId}
+        SELECT dv.version_no FROM document_versions dv WHERE dv.id = "custody_events"."version_id"
       )`,
     })
     .from(custodyEvents)
@@ -317,7 +330,7 @@ export async function getVersionForActor(
     .where(
       and(
         eq(documentVersions.id, versionId),
-        visibilityPredicate(actor, sql`${documents.caseId}`, sql`${documents.classification}`),
+        visibilityPredicate(actor, sql`"documents"."case_id"`, sql`"documents"."classification"`),
       ),
     )
     .limit(1);
