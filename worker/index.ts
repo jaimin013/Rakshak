@@ -7,6 +7,7 @@ import { runOcr, type OcrJobData } from './jobs/ocr';
 import { runEmbed, type EmbedJobData } from './jobs/embed';
 import { runReindexSweep, stuckCount, unindexedCount } from './jobs/reindex-sweep';
 import { runDeadlineSweep } from './jobs/deadline-sweep';
+import { integrityFailureCount, runIntegritySweep } from './jobs/integrity-sweep';
 
 /**
  * The job runner. It is a separate long-lived process on purpose.
@@ -127,6 +128,21 @@ async function main(): Promise<void> {
   });
   await boss.schedule(QUEUES.deadlineSweep, '0 * * * *');
 
+  // --- Integrity sweep ------------------------------------------------------
+  // Re-reads stored objects and recomputes their hashes without being asked.
+  // The failure that matters is the one nobody is looking at, and a failure
+  // found in court is found too late.
+  await boss.work(QUEUES.integritySweep, async () => {
+    const result = await runIntegritySweep(db);
+    if (result.failed > 0) {
+      console.error(
+        `[integrity] ${result.failed} of ${result.checked} FAILED: ` +
+          result.failures.map((f) => `${f.versionId.slice(0, 8)}=${f.status}`).join(', '),
+      );
+    }
+  });
+  await boss.schedule(QUEUES.integritySweep, '30 * * * *');
+
   // --- Merkle checkpoints ---------------------------------------------------
   await boss.work(QUEUES.merkleCheckpoint, async () => {
     const result = await runMerkleCheckpoint(db, { everyNEvents });
@@ -148,8 +164,12 @@ async function main(): Promise<void> {
       res.writeHead(404).end();
       return;
     }
-    void Promise.all([outboxBacklog(db), unindexedCount(db), stuckCount(db)]).then(
-      ([backlog, unindexed, stuck]) => {
+    void Promise.all([
+      outboxBacklog(db),
+      unindexedCount(db),
+      stuckCount(db),
+      integrityFailureCount(db),
+    ]).then(([backlog, unindexed, stuck, integrityFailures]) => {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(
           JSON.stringify({
@@ -160,10 +180,11 @@ async function main(): Promise<void> {
             unindexedVersions: unindexed,
             // Given up on. These need a person, not another retry.
             needsAttention: stuck,
+            // Objects that failed re-verification in the last 24 hours.
+            integrityFailures,
           }),
         );
-      },
-    );
+    });
   });
   server.listen(port, () => console.log(`[worker] health endpoint on :${port}`));
 

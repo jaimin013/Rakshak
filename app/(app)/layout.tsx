@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { FileSearch, FolderOpen, ScrollText, ShieldCheck } from 'lucide-react';
+import { FileSearch, FolderOpen, KeyRound, ScrollText, ShieldCheck } from 'lucide-react';
 import { auth, signOut } from '@/auth';
 import { db } from '@/db';
 import { users, organizations } from '@/db/schema';
@@ -12,6 +12,7 @@ const NAV = [
   { href: '/cases', label: 'Cases', icon: FolderOpen },
   { href: '/search', label: 'Search', icon: FileSearch },
   { href: '/audit', label: 'Audit log', icon: ScrollText },
+  { href: '/access-requests', label: 'Break-glass', icon: KeyRound },
 ];
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {

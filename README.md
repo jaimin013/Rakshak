@@ -62,12 +62,21 @@ Requires Docker and pnpm.
 cp .env.example .env.local          # then set AUTH_SECRET: openssl rand -base64 32
 docker compose up -d                # web, worker, postgres, minio, ai, ollama, keycloak
 pnpm install
-pnpm setup                          # migrations + buckets (Object Lock enabled here)
+pnpm setup                          # migrations + signing key + buckets
+pnpm keys:install                   # copy the signing key into the containers
 pnpm ai:pull                        # ~3 GB of models; needed for search and the assistant
 ```
 
 Then <http://localhost:3000>, and <http://localhost:3000/api/health> for a
-per-dependency report. Sign in through Keycloak with any seeded account
+per-dependency report.
+
+`keys:install` is a separate, deliberate step. The checkpoint signing key is
+never generated inside a container, because a key that appears on its own also
+reappears on its own when a volume is empty — and every checkpoint signed with
+the previous one then stops verifying, with nothing to explain why. It is
+created once on the host and installed explicitly. Verification degrades
+honestly without it: the hash comparison still runs and the response says the
+signature cannot be checked here, rather than failing. Sign in through Keycloak with any seeded account
 (`m.vasavada` / `sakshya-demo`); its admin console is on <http://localhost:8081>.
 
 ### Identity and authorisation are separate

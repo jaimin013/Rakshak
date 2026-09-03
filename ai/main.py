@@ -19,6 +19,7 @@ import os
 from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 logging.basicConfig(level=logging.INFO)
@@ -125,6 +126,114 @@ def _ocr_tesseract(images: list[object], languages: list[str]) -> list[Page]:
         text = pytesseract.image_to_string(image, lang=lang)
         pages.append(Page(page_no=i, content=text.strip(), lang=lang))
     return pages
+
+
+@app.post("/render")
+async def render(
+    file: UploadFile = File(...),
+    page: int = Form(1),
+    watermark: str = Form(""),
+    width: int = Form(1400),
+):
+    """
+    Renders one page as a watermarked image.
+
+    This is what makes VIEW a different action from DOWNLOAD. A viewer receives
+    a rasterised page carrying their own name and the time they opened it; only
+    a download hands over the original bytes. If both returned the same file,
+    counting views would measure nothing — every "view" would be a silent
+    copy indistinguishable from any other.
+
+    The watermark text is supplied by the caller and simply drawn. This service
+    holds no credentials and knows nothing about who may see what; it renders
+    what it is given, and the application decides whether to ask.
+    """
+    data = await file.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="empty file")
+    if len(data) > MAX_BYTES:
+        raise HTTPException(status_code=413, detail=f"file exceeds {MAX_BYTES} bytes")
+
+    content_type = file.content_type or "application/octet-stream"
+
+    try:
+        images = _images_from(data, content_type)
+    except Exception as exc:
+        raise HTTPException(status_code=415, detail=f"cannot rasterise: {exc}") from exc
+
+    if page < 1 or page > len(images):
+        raise HTTPException(status_code=404, detail=f"page {page} of {len(images)}")
+
+    image = images[page - 1]
+
+    if image.width != width:
+        ratio = width / image.width
+        image = image.resize((width, int(image.height * ratio)))
+
+    if watermark:
+        image = _apply_watermark(image, watermark)
+
+    buffer = io.BytesIO()
+    image.convert("RGB").save(buffer, format="PNG", optimize=True)
+    buffer.seek(0)
+
+    return StreamingResponse(
+        buffer,
+        media_type="image/png",
+        headers={"X-Page-Count": str(len(images))},
+    )
+
+
+def _apply_watermark(image, text: str):
+    """
+    A diagonal tiled watermark plus a footer line.
+
+    Tiled rather than a single mark, because one mark in a corner is trivially
+    cropped out of a screenshot. Drawn at low opacity so the document remains
+    legible — an unreadable page would push people to download instead, which
+    defeats the purpose of offering a view at all.
+    """
+    from PIL import Image, ImageDraw, ImageFont
+
+    overlay = Image.new("RGBA", image.size, (255, 255, 255, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    try:
+        font = ImageFont.truetype(
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", max(18, image.width // 60)
+        )
+        small = ImageFont.truetype(
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", max(13, image.width // 95)
+        )
+    except Exception:
+        font = ImageFont.load_default()
+        small = font
+
+    step_x = max(image.width // 2, 320)
+    step_y = max(image.height // 5, 240)
+    for x in range(-step_x, image.width + step_x, step_x):
+        for y in range(-step_y, image.height + step_y, step_y):
+            draw.text((x, y), text, font=font, fill=(90, 90, 120, 42))
+
+    tile = overlay.rotate(30, resample=Image.BICUBIC, expand=False)
+
+    footer = Image.new("RGBA", image.size, (255, 255, 255, 0))
+    fdraw = ImageDraw.Draw(footer)
+    bar_height = max(30, image.height // 45)
+    fdraw.rectangle(
+        [(0, image.height - bar_height), (image.width, image.height)],
+        fill=(20, 24, 40, 200),
+    )
+    fdraw.text(
+        (14, image.height - bar_height + bar_height // 5),
+        text,
+        font=small,
+        fill=(255, 255, 255, 235),
+    )
+
+    return Image.alpha_composite(
+        Image.alpha_composite(image.convert("RGBA"), tile), footer
+    )
 
 
 @app.post("/ocr", response_model=OcrResponse)

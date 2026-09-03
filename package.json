@@ -21,6 +21,7 @@
     "db:reset": "bash scripts/db-reset.sh",
     "db:test:setup": "bash scripts/test-db-setup.sh",
     "keys:init": "node --env-file=.env.local --import tsx scripts/keys-init.ts",
+    "keys:install": "bash scripts/keys-install.sh",
     "storage:bootstrap": "node --env-file=.env.local --import tsx scripts/bootstrap-storage.ts",
     "setup": "pnpm db:migrate && pnpm keys:init && pnpm storage:bootstrap",
     "db:studio": "drizzle-kit studio",

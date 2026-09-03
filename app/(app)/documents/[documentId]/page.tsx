@@ -10,10 +10,20 @@ import { VersionGraph, formatBytes } from '@/components/documents/version-graph'
 import { CustodyTimeline } from '@/components/documents/custody-timeline';
 import { IntegrityPanel } from '@/components/documents/integrity-panel';
 import { IndexingStatus } from '@/components/documents/indexing-status';
+import { PageViewer } from '@/components/documents/page-viewer';
 import { verifyVersion } from '@/lib/verify';
 import { db } from '@/db';
 
 export const dynamic = 'force-dynamic';
+
+/** Formats the renderer can rasterise. Kept in step with the view route. */
+const VIEWABLE = new Set([
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/tiff',
+  'image/gif',
+]);
 
 /**
  * The Evidence Passport.
@@ -77,6 +87,22 @@ export default async function DocumentPage({
       </header>
 
       {integrity ? <IntegrityPanel result={integrity} /> : null}
+
+      {record.currentVersionId ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">View</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <PageViewer
+              versionId={record.currentVersionId}
+              pageCount={record.indexing.pages}
+              viewable={VIEWABLE.has(record.mimeType ?? '')}
+              mimeType={record.mimeType}
+            />
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>

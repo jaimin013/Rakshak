@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/db';
 import { verifyVersion } from '@/lib/verify';
-import { publicKeyPem } from '@/lib/crypto/signing';
+import { publicKeyPem, signingKeyExists } from '@/lib/crypto/signing';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,13 +36,23 @@ export async function GET(
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
+  // A missing signing key is an operational state, not a crash. This endpoint
+  // is public, so it must never answer with a stack trace — and a verifier who
+  // cannot be given the public key needs to be told that plainly rather than
+  // handed a 500 that looks like the document is the problem.
+  const keyAvailable = signingKeyExists();
+
   return NextResponse.json(
     {
       ...result,
       verifyingKey: {
         keyId: result.checkpoint?.keyId ?? null,
         algorithm: result.checkpoint?.algorithm ?? null,
-        publicKeyPem: publicKeyPem(),
+        publicKeyPem: keyAvailable ? publicKeyPem() : null,
+        unavailable: keyAvailable
+          ? undefined
+          : 'This deployment holds no checkpoint signing key, so the signature ' +
+            'cannot be verified here. The hash comparison above is unaffected.',
         // The exact bytes the signature covers, so a third party can rebuild
         // the statement themselves rather than trusting our description of it.
         statementFormat: 'sakshya-checkpoint:v1|<treeSize>|<rootHash>|<signedAt ISO-8601>',

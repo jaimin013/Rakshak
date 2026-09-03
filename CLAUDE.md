@@ -106,6 +106,7 @@ pnpm db:migrate           # apply migrations
 pnpm db:studio            # drizzle-kit studio
 
 pnpm keys:init            # checkpoint signing key — explicit, never auto-generated
+pnpm keys:install         # copy that key into the web and worker containers
 pnpm setup                # db:migrate + keys:init + storage:bootstrap
 pnpm checkpoint:now       # sign a checkpoint immediately, without waiting for the worker
 
