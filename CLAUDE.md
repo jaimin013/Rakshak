@@ -66,6 +66,10 @@ one, stop and say so instead of working around it.**
   never retry). Without that distinction the sweep re-enqueues corrupt files
   forever. `document_indexing` is the sweep's memory; `needsAttention` on the
   worker's health endpoint is what a person should look at.
+- **Keycloak authenticates; SAKSHYA authorises.** Roles in the token are not
+  consulted for access decisions — clearance and case membership are read from
+  the database per request, so a revocation takes effect immediately. A Keycloak
+  user with no SAKSHYA record is refused and the refusal is audited.
 - RAG context is built by the same SQL predicate search uses, **before** the
   model sees anything. That is what makes an injection survivable: a document
   the asker cannot read was never retrieved, so there is nothing in the prompt
@@ -110,7 +114,7 @@ pnpm ai:pull              # pull the Ollama models into the running container
 ```
 
 ```bash
-docker compose up -d      # web, worker, postgres, minio, ai, ollama
+docker compose up -d      # web, worker, postgres, minio, ai, ollama, keycloak
 docker compose ps
 docker compose logs -f worker
 docker compose down -v    # destroys volumes — evidence and keys included
@@ -125,7 +129,8 @@ Health: `GET /api/health` reports every dependency individually.
 Next.js 15 (App Router, RSC, TS strict) · Tailwind + shadcn-style components +
 lucide-react · Drizzle ORM · PostgreSQL 17 + `pgvector` + `pg_trgm` + `pgcrypto`
 · MinIO via `@aws-sdk/client-s3` with versioning and Object Lock · `pg-boss` in
-a **separate worker process** (never in a request handler) · Auth.js v5 · Ollama
+a **separate worker process** (never in a request handler) · Auth.js v5 with
+Keycloak OIDC (`AUTH_PROVIDER=credentials` for local work) · Ollama
 (`bge-m3` embeddings at 1024 dims; generation model from `OLLAMA_CHAT_MODEL`,
 defaulting to `qwen2.5:3b-instruct` because the target machine is CPU-only) ·
 Python FastAPI OCR sidecar (Surya, Tesseract fallback) · pnpm · Docker Compose.

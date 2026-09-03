@@ -60,14 +60,31 @@ Requires Docker and pnpm.
 
 ```bash
 cp .env.example .env.local          # then set AUTH_SECRET: openssl rand -base64 32
-docker compose up -d                # web, worker, postgres, minio, ai, ollama
+docker compose up -d                # web, worker, postgres, minio, ai, ollama, keycloak
 pnpm install
 pnpm setup                          # migrations + buckets (Object Lock enabled here)
 pnpm ai:pull                        # ~3 GB of models; needed for search and the assistant
 ```
 
 Then <http://localhost:3000>, and <http://localhost:3000/api/health> for a
-per-dependency report.
+per-dependency report. Sign in through Keycloak with any seeded account
+(`m.vasavada` / `sakshya-demo`); its admin console is on <http://localhost:8081>.
+
+### Identity and authorisation are separate
+
+Keycloak answers *who is this*. SAKSHYA answers *what may they see*, and never
+delegates the second question. Clearance, case membership and account status are
+read from the database on every request, so revoking access takes effect on the
+next request rather than when a token expires — and `case_members` is the record
+a court would be shown, not a claim inside a JWT nobody kept.
+
+A Keycloak account with no matching SAKSHYA user is refused rather than created,
+and the refusal is audited: an identity provider must not be able to conjure a
+user into the evidence system.
+
+Set `AUTH_PROVIDER=credentials` to work locally without Keycloak running. The
+deployed configuration does not fall back on its own — silently degrading to
+password authentication when SSO is unreachable turns an outage into a bypass.
 
 For local development against the containerised services:
 

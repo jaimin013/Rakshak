@@ -1,11 +1,19 @@
 import { redirect } from 'next/navigation';
-import { ShieldCheck } from 'lucide-react';
+import { KeyRound, ShieldCheck } from 'lucide-react';
 import { AuthError } from 'next-auth';
 import { signIn } from '@/auth';
 import { auth } from '@/auth';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
+
+/** Matches the provider selection in auth.ts. */
+function keycloakConfigured(): boolean {
+  return (
+    (process.env.AUTH_PROVIDER ?? 'keycloak') === 'keycloak' &&
+    Boolean(process.env.KEYCLOAK_ISSUER)
+  );
+}
 
 export default async function LoginPage({
   searchParams,
@@ -16,6 +24,12 @@ export default async function LoginPage({
   if (session?.user) redirect('/cases');
 
   const params = await searchParams;
+  const viaKeycloak = keycloakConfigured();
+
+  async function signInWithKeycloak(): Promise<void> {
+    'use server';
+    await signIn('keycloak', { redirectTo: '/cases' });
+  }
 
   async function authenticate(formData: FormData): Promise<void> {
     'use server';
@@ -49,6 +63,23 @@ export default async function LoginPage({
 
         <Card>
           <CardContent className="pt-5">
+            {viaKeycloak ? (
+              <form action={signInWithKeycloak} className="flex flex-col gap-3">
+                <p className="text-sm text-muted-foreground">
+                  Sign in with your departmental account.
+                </p>
+                {params.error ? (
+                  <p role="alert" className="text-sm text-breached">
+                    Sign-in was not accepted. Your account must also exist in SAKSHYA and be
+                    active — an identity provider alone does not grant access to case records.
+                  </p>
+                ) : null}
+                <Button type="submit">
+                  <KeyRound className="h-4 w-4" aria-hidden />
+                  Continue with departmental SSO
+                </Button>
+              </form>
+            ) : (
             <form action={authenticate} className="flex flex-col gap-4">
               <input type="hidden" name="callbackUrl" value={params.callbackUrl ?? '/cases'} />
               <div className="flex flex-col gap-1.5">
@@ -76,6 +107,7 @@ export default async function LoginPage({
                 Sign in
               </Button>
             </form>
+            )}
           </CardContent>
         </Card>
 

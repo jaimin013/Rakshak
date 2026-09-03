@@ -33,6 +33,17 @@ const schema = z.object({
   AUTH_SECRET: z.string().min(16, 'AUTH_SECRET must be at least 16 characters'),
   AUTH_URL: z.string().url().default('http://localhost:3000'),
 
+  /**
+   * `keycloak` (default) or `credentials`. Credentials exists for local work
+   * without the identity provider running; it is not a fallback the deployed
+   * system takes on its own, because silently degrading to password auth when
+   * an SSO provider is unreachable is how an outage becomes a bypass.
+   */
+  AUTH_PROVIDER: z.enum(['keycloak', 'credentials']).default('keycloak'),
+  KEYCLOAK_ISSUER: z.string().url().optional(),
+  KEYCLOAK_CLIENT_ID: z.string().default('sakshya-web'),
+  KEYCLOAK_CLIENT_SECRET: z.string().optional(),
+
   /** PEM private key used to sign Merkle checkpoints. Generated on first use. */
   CHECKPOINT_KEY_PATH: z.string().default('.sakshya/checkpoint-key.pem'),
   /** Sign a checkpoint after this many new audit events, or every 5 minutes. */

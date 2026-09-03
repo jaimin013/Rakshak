@@ -28,6 +28,14 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:-dev-only-secret-change-me-please}
       AUTH_URL: http://localhost:3000
       AUTH_TRUST_HOST: 'true'
+      AUTH_PROVIDER: ${AUTH_PROVIDER:-keycloak}
+      # The issuer must be reachable at the same URL from the browser and from
+      # the server, or the token's `iss` will not match on validation.
+      KEYCLOAK_ISSUER: http://localhost:8081/realms/sakshya
+      KEYCLOAK_CLIENT_ID: sakshya-web
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:-sakshya-dev-client-secret}
+    extra_hosts:
+      - 'localhost:host-gateway'
     volumes:
       # The checkpoint signing key. Lose it and every past checkpoint signature
       # stops verifying, so it outlives the container.
@@ -35,6 +43,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       minio: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
@@ -82,6 +91,8 @@ services:
       POSTGRES_DB: sakshya
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Runs once, on an empty data directory, to create Keycloak's database.
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U sakshya -d sakshya']
       interval: 5s
@@ -120,6 +131,45 @@ services:
       timeout: 10s
       retries: 10
       start_period: 60s
+
+  # Identity provider. The application never sees a password: Keycloak
+  # authenticates, and SAKSHYA receives only a signed assertion of who the user
+  # is. Clearance and case membership are still read from the database on every
+  # request — Keycloak says who you are, not what you may see.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: ['start-dev', '--import-realm']
+    ports: ['8081:8080']
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_HEALTH_ENABLED: 'true'
+      KC_HTTP_ENABLED: 'true'
+      # Pins the issuer. Without this Keycloak derives `iss` from the request's
+      # Host header, so reaching it as 127.0.0.1 mints tokens whose issuer does
+      # not match one minted via localhost, and validation fails with an
+      # "unexpected iss" that looks nothing like a hostname problem.
+      KC_HOSTNAME: http://localhost:8081
+      KC_HOSTNAME_STRICT: 'false'
+      # Its own database in the Postgres already running, rather than the
+      # development-only H2 file store.
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: sakshya
+      KC_DB_PASSWORD: sakshya
+    depends_on:
+      postgres: { condition: service_healthy }
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # 26.x serves health on the management port, and the image has no curl.
+      test:
+        - 'CMD-SHELL'
+        - "exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q '\"UP\"' <&3"
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 45s
 
   ollama:
     image: ollama/ollama:latest
