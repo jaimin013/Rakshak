@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import { PRODUCT_TITLE } from '@/lib/brand';
 
 export const metadata: Metadata = {
-  title: 'SAKSHYA — Evidence Custody',
+  title: PRODUCT_TITLE,
   description:
     'Secure digital document management for legal and investigation records. Every document is a verifiable evidence object.',
 };

@@ -1,7 +1,7 @@
 {
   "realm": "sakshya",
   "enabled": true,
-  "displayName": "SAKSHYA",
+  "displayName": "RAKSHAK",
   "sslRequired": "none",
   "registrationAllowed": false,
   "resetPasswordAllowed": false,
@@ -15,17 +15,32 @@
   "ssoSessionMaxLifespan": 28800,
   "roles": {
     "realm": [
-      { "name": "investigating-officer", "description": "Registers cases and files documents" },
-      { "name": "supervisor", "description": "Oversees an investigation" },
-      { "name": "forensic-examiner", "description": "Files forensic reports" },
-      { "name": "prosecutor", "description": "Reads the case for prosecution" },
-      { "name": "observer", "description": "Follows a case without modifying it" }
+      {
+        "name": "investigating-officer",
+        "description": "Registers cases and files documents"
+      },
+      {
+        "name": "supervisor",
+        "description": "Oversees an investigation"
+      },
+      {
+        "name": "forensic-examiner",
+        "description": "Files forensic reports"
+      },
+      {
+        "name": "prosecutor",
+        "description": "Reads the case for prosecution"
+      },
+      {
+        "name": "observer",
+        "description": "Follows a case without modifying it"
+      }
     ]
   },
   "clients": [
     {
       "clientId": "sakshya-web",
-      "name": "SAKSHYA",
+      "name": "RAKSHAK",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -40,8 +55,13 @@
         "http://127.0.0.1:3000/api/auth/callback/keycloak",
         "http://127.0.0.1:3100/api/auth/callback/keycloak"
       ],
-      "webOrigins": ["http://localhost:3000", "http://localhost:3100"],
-      "attributes": { "post.logout.redirect.uris": "http://localhost:3000/*##http://localhost:3100/*" },
+      "webOrigins": [
+        "http://localhost:3000",
+        "http://localhost:3100"
+      ],
+      "attributes": {
+        "post.logout.redirect.uris": "http://localhost:3000/*##http://localhost:3100/*"
+      },
       "protocolMappers": [
         {
           "name": "rank",
@@ -80,11 +100,23 @@
       "lastName": "Vasavada",
       "enabled": true,
       "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "sakshya-demo", "temporary": false }],
-      "realmRoles": ["investigating-officer"],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "sakshya-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "investigating-officer"
+      ],
       "attributes": {
-        "rank": ["Inspector"],
-        "sakshya_user_id": ["b0000000-0000-4000-8000-000000000001"]
+        "rank": [
+          "Inspector"
+        ],
+        "sakshya_user_id": [
+          "b0000000-0000-4000-8000-000000000001"
+        ]
       }
     },
     {
@@ -94,11 +126,23 @@
       "lastName": "Bhoye",
       "enabled": true,
       "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "sakshya-demo", "temporary": false }],
-      "realmRoles": ["investigating-officer"],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "sakshya-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "investigating-officer"
+      ],
       "attributes": {
-        "rank": ["Sub-Inspector"],
-        "sakshya_user_id": ["b0000000-0000-4000-8000-000000000002"]
+        "rank": [
+          "Sub-Inspector"
+        ],
+        "sakshya_user_id": [
+          "b0000000-0000-4000-8000-000000000002"
+        ]
       }
     },
     {
@@ -108,11 +152,23 @@
       "lastName": "Rathod",
       "enabled": true,
       "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "sakshya-demo", "temporary": false }],
-      "realmRoles": ["forensic-examiner"],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "sakshya-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "forensic-examiner"
+      ],
       "attributes": {
-        "rank": ["Senior Scientific Officer"],
-        "sakshya_user_id": ["b0000000-0000-4000-8000-000000000003"]
+        "rank": [
+          "Senior Scientific Officer"
+        ],
+        "sakshya_user_id": [
+          "b0000000-0000-4000-8000-000000000003"
+        ]
       }
     },
     {
@@ -122,11 +178,23 @@
       "lastName": "Solanki",
       "enabled": true,
       "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "sakshya-demo", "temporary": false }],
-      "realmRoles": ["prosecutor"],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "sakshya-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "prosecutor"
+      ],
       "attributes": {
-        "rank": ["Assistant Public Prosecutor"],
-        "sakshya_user_id": ["b0000000-0000-4000-8000-000000000004"]
+        "rank": [
+          "Assistant Public Prosecutor"
+        ],
+        "sakshya_user_id": [
+          "b0000000-0000-4000-8000-000000000004"
+        ]
       }
     },
     {
@@ -136,12 +204,25 @@
       "lastName": "Chudasama",
       "enabled": true,
       "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "sakshya-demo", "temporary": false }],
-      "realmRoles": ["investigating-officer"],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "sakshya-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "investigating-officer"
+      ],
       "attributes": {
-        "rank": ["Inspector"],
-        "sakshya_user_id": ["b0000000-0000-4000-8000-000000000005"]
+        "rank": [
+          "Inspector"
+        ],
+        "sakshya_user_id": [
+          "b0000000-0000-4000-8000-000000000005"
+        ]
       }
     }
-  ]
+  ],
+  "displayNameHtml": "<strong>RAKSHAK</strong>"
 }

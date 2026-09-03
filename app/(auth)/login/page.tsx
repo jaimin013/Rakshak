@@ -6,6 +6,7 @@ import { auth } from '@/auth';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
+import { PRODUCT_NAME, PRODUCT_TAGLINE } from '@/lib/brand';
 
 /** Matches the provider selection in auth.ts. */
 function keycloakConfigured(): boolean {
@@ -56,8 +57,8 @@ export default async function LoginPage({
         <div className="mb-8 flex items-center gap-3">
           <ShieldCheck className="h-6 w-6 text-primary" aria-hidden />
           <div>
-            <h1 className="text-lg font-semibold tracking-tight">SAKSHYA</h1>
-            <p className="text-xs text-muted-foreground">Evidence custody and case records</p>
+            <h1 className="text-lg font-semibold tracking-tight">{PRODUCT_NAME}</h1>
+            <p className="text-xs text-muted-foreground">{PRODUCT_TAGLINE}</p>
           </div>
         </div>
 
@@ -70,7 +71,7 @@ export default async function LoginPage({
                 </p>
                 {params.error ? (
                   <p role="alert" className="text-sm text-breached">
-                    Sign-in was not accepted. Your account must also exist in SAKSHYA and be
+                    Sign-in was not accepted. Your account must also exist in {PRODUCT_NAME} and be
                     active — an identity provider alone does not grant access to case records.
                   </p>
                 ) : null}

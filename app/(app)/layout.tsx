@@ -6,6 +6,7 @@ import { db } from '@/db';
 import { users, organizations } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { clearanceLabel } from '@/lib/authz/classification';
+import { PRODUCT_NAME } from '@/lib/brand';
 import { Button } from '@/components/ui/button';
 
 const NAV = [
@@ -39,7 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-6">
           <Link href="/cases" className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-primary" aria-hidden />
-            <span className="font-semibold tracking-tight">SAKSHYA</span>
+            <span className="font-semibold tracking-tight">{PRODUCT_NAME}</span>
           </Link>
 
           <nav className="flex items-center gap-1">
