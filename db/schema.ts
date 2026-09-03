@@ -357,6 +357,48 @@ export const documentText = pgTable(
   }),
 );
 
+export const indexingStatusEnum = pgEnum('indexing_status', [
+  'PENDING',
+  'EXTRACTED',
+  'INDEXED',
+  /** No text layer by nature — a photograph, an audio or video recording. */
+  'NO_TEXT_LAYER',
+  /** Tried and cannot be read: corrupt, or a format the engine cannot open. */
+  'UNREADABLE',
+]);
+
+/**
+ * What the extraction pipeline has learned about a version.
+ *
+ * This exists so `reindex-sweep` has memory. Without it the sweep compares
+ * "should have text" against "has text" and re-enqueues the difference forever
+ * — including files that are genuinely unreadable, which fail identically on
+ * every attempt. That is unbounded futile work that grows with every corrupt
+ * upload, and it buries the real failures it was built to catch.
+ *
+ * Derived data, so it is mutable and rebuildable: unlike document_versions, a
+ * row here is a conclusion about an object rather than a fact about the past.
+ */
+export const documentIndexing = pgTable(
+  'document_indexing',
+  {
+    versionId: uuid('version_id')
+      .primaryKey()
+      .references(() => documentVersions.id),
+    status: indexingStatusEnum('status').notNull().default('PENDING'),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    /** Which engine produced the text, for reproducibility. */
+    engine: text('engine'),
+    pageCount: integer('page_count').notNull().default(0),
+    chunkCount: integer('chunk_count').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    statusIdx: index('document_indexing_status_idx').on(t.status, t.updatedAt),
+  }),
+);
+
 export const documentChunks = pgTable(
   'document_chunks',
   {

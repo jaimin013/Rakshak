@@ -20,6 +20,7 @@ export interface OcrResult {
   pages: OcrPage[];
 }
 
+/** The sidecar could not be reached, or failed in a way that may pass. Retry. */
 export class OcrUnavailableError extends Error {
   constructor(detail: string) {
     super(`OCR sidecar unavailable: ${detail}`);
@@ -27,8 +28,36 @@ export class OcrUnavailableError extends Error {
   }
 }
 
+/**
+ * The file itself cannot be read — corrupt, truncated, or a format no engine
+ * can open. Distinct from OcrUnavailableError because retrying is pointless:
+ * the answer is a property of the bytes, and the bytes are immutable.
+ */
+export class OcrUnreadableError extends Error {
+  constructor(detail: string) {
+    super(`Document cannot be read: ${detail}`);
+    this.name = 'OcrUnreadableError';
+  }
+}
+
 /** A scan of a long charge sheet is genuinely slow; this is not a hot path. */
 const OCR_TIMEOUT_MS = 10 * 60 * 1000;
+
+/**
+ * Is this status the sidecar's verdict on the file, or a report of its own
+ * trouble?
+ *
+ * The distinction decides whether retrying can ever help. A 415 says "I cannot
+ * read these bytes" — and the bytes are immutable, so the answer is the same on
+ * every future attempt. A 503 says "not right now", which may pass.
+ *
+ * 429 sits on the 4xx side of the range but is about the sidecar's load rather
+ * than the file, so it is treated as transient.
+ */
+export function isAboutTheFile(status: number): boolean {
+  if (status === 429) return false;
+  return status >= 400 && status < 500;
+}
 
 export async function extractText(
   bytes: Uint8Array,
@@ -53,7 +82,10 @@ export async function extractText(
 
   if (!response.ok) {
     const detail = await response.text().catch(() => '');
-    throw new OcrUnavailableError(`HTTP ${response.status} ${detail.slice(0, 200)}`);
+    const message = `HTTP ${response.status} ${detail.slice(0, 200)}`;
+    throw isAboutTheFile(response.status)
+      ? new OcrUnreadableError(message)
+      : new OcrUnavailableError(message);
   }
 
   const body = (await response.json()) as {

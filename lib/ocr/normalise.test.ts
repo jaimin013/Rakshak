@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normaliseText } from './client';
+import { isAboutTheFile, normaliseText } from './client';
 
 const RLO = '‮';
 const LRE = '‪';
@@ -50,5 +50,26 @@ describe('normaliseText', () => {
     const decomposed = 'é';
     expect(normaliseText(decomposed)).toBe(composed);
     expect(normaliseText(decomposed)).toBe(normaliseText(composed));
+  });
+});
+
+describe('isAboutTheFile', () => {
+  it('treats a rejected file as permanent — the bytes will not change', () => {
+    // 415 unsupported media, 400 malformed, 422 unprocessable: all verdicts on
+    // content that is immutable, so no number of retries alters the answer.
+    for (const status of [400, 413, 415, 422]) {
+      expect(isAboutTheFile(status), String(status)).toBe(true);
+    }
+  });
+
+  it('treats sidecar trouble as transient', () => {
+    for (const status of [500, 502, 503, 504]) {
+      expect(isAboutTheFile(status), String(status)).toBe(false);
+    }
+  });
+
+  it('treats rate limiting as transient despite being a 4xx', () => {
+    // 429 is about the sidecar's load, not about the file.
+    expect(isAboutTheFile(429)).toBe(false);
   });
 });

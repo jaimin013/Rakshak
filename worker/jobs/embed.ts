@@ -1,5 +1,6 @@
 import { asc, eq, sql } from 'drizzle-orm';
 import { documentChunks, documentText } from '@/db/schema';
+import { recordState } from './ocr';
 import { chunkPages } from '@/lib/ai/chunk';
 import { embedTexts, toVectorLiteral } from '@/lib/ai/embeddings';
 import type { Database } from '@/db/types';
@@ -79,6 +80,13 @@ export async function runEmbed(database: Database, data: EmbedJobData): Promise<
       }),
     );
   }
+
+  await recordState(database, data.versionId, {
+    status: 'INDEXED',
+    lastError: null,
+    pageCount: pages.length,
+    chunkCount: chunks.length,
+  });
 
   return {
     status: 'embedded',

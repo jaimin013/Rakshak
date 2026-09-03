@@ -58,6 +58,11 @@ one, stop and say so instead of working around it.**
   `reindex-sweep` reconciles "has extractable content" against "has chunks"
   every ten minutes, so a document cannot stay silently unsearchable because a
   job failed while a dependency was down.
+- A pipeline failure is either **transient** (retry, then let the sweep pick it
+  up) or a **verdict on immutable bytes** (record it in `document_indexing` and
+  never retry). Without that distinction the sweep re-enqueues corrupt files
+  forever. `document_indexing` is the sweep's memory; `needsAttention` on the
+  worker's health endpoint is what a person should look at.
 - The checkpoint signing key is **never generated on demand**. A key that
   appears automatically also reappears automatically, silently invalidating
   every checkpoint signed with the previous one. `pnpm keys:init` is explicit,

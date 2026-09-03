@@ -5,7 +5,7 @@ import { runMerkleCheckpoint } from './jobs/merkle-checkpoint';
 import { outboxBacklog, runOutboxPublish } from './jobs/outbox-publish';
 import { runOcr, type OcrJobData } from './jobs/ocr';
 import { runEmbed, type EmbedJobData } from './jobs/embed';
-import { runReindexSweep, unindexedCount } from './jobs/reindex-sweep';
+import { runReindexSweep, stuckCount, unindexedCount } from './jobs/reindex-sweep';
 
 /**
  * The job runner. It is a separate long-lived process on purpose.
@@ -122,7 +122,8 @@ async function main(): Promise<void> {
   console.log(`[worker] checkpoint threshold: ${everyNEvents} events or 5 minutes`);
   console.log(
     `[worker] at start: outbox backlog ${await outboxBacklog(db)}, ` +
-      `${await unindexedCount(db)} version(s) not yet searchable`,
+      `${await unindexedCount(db)} version(s) not yet searchable, ` +
+      `${await stuckCount(db)} needing attention`,
   );
 
   const port = Number(process.env.WORKER_HEALTH_PORT ?? 8080);
@@ -131,17 +132,22 @@ async function main(): Promise<void> {
       res.writeHead(404).end();
       return;
     }
-    void Promise.all([outboxBacklog(db), unindexedCount(db)]).then(([backlog, unindexed]) => {
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          status: 'up',
-          queues: Object.values(QUEUES),
-          outboxBacklog: backlog,
-          unindexedVersions: unindexed,
-        }),
-      );
-    });
+    void Promise.all([outboxBacklog(db), unindexedCount(db), stuckCount(db)]).then(
+      ([backlog, unindexed, stuck]) => {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            status: 'up',
+            queues: Object.values(QUEUES),
+            outboxBacklog: backlog,
+            // Awaiting indexing, and expected to get there on its own.
+            unindexedVersions: unindexed,
+            // Given up on. These need a person, not another retry.
+            needsAttention: stuck,
+          }),
+        );
+      },
+    );
   });
   server.listen(port, () => console.log(`[worker] health endpoint on :${port}`));
 

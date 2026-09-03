@@ -20,6 +20,13 @@ import type { Database } from '@/db/types';
  * matter how the job failed, how long the dependency was down, or whether the
  * worker was running at all when it happened.
  *
+ * It consults `document_indexing` so it does not re-attempt verdicts already
+ * reached. A corrupt PDF fails identically on every attempt; without that
+ * memory the sweep would re-enqueue it every ten minutes forever, unbounded
+ * work that grows with each bad upload and buries the real failures this job
+ * exists to catch. Found exactly that way — two malformed test PDFs sat in
+ * `retry` and would have done so indefinitely.
+ *
  * Safe to run at any time: both handlers are idempotent and skip work already
  * done, so a sweep over a healthy system enqueues nothing.
  */
@@ -42,6 +49,14 @@ const OCR_CAPABLE_SQL = sql`(
  */
 const GRACE_INTERVAL = sql`interval '10 minutes'`;
 
+/**
+ * A ceiling on sweep attempts, for failures that are neither clearly transient
+ * nor clearly permanent. Past this the version stays visible in
+ * `unindexedCount` as something needing a person, rather than consuming the
+ * queue indefinitely.
+ */
+const MAX_ATTEMPTS = 12;
+
 export async function runReindexSweep(
   database: Database,
   boss: PgBoss,
@@ -51,9 +66,14 @@ export async function runReindexSweep(
   const missingText = await database.execute<{ id: string }>(sql`
     SELECT dv.id
       FROM document_versions dv
+      LEFT JOIN document_indexing di ON di.version_id = dv.id
      WHERE dv.mime_type IN ${OCR_CAPABLE_SQL}
        AND dv.created_at < now() - ${GRACE_INTERVAL}
        AND NOT EXISTS (SELECT 1 FROM document_text dt WHERE dt.version_id = dv.id)
+       -- A settled verdict is not retried. UNREADABLE and NO_TEXT_LAYER are
+       -- conclusions about immutable bytes: they will not change.
+       AND (di.status IS NULL OR di.status = 'PENDING')
+       AND coalesce(di.attempts, 0) < ${MAX_ATTEMPTS}
      ORDER BY dv.created_at DESC
      LIMIT ${limit}
   `);
@@ -62,9 +82,11 @@ export async function runReindexSweep(
   const missingChunks = await database.execute<{ id: string }>(sql`
     SELECT dv.id
       FROM document_versions dv
+      LEFT JOIN document_indexing di ON di.version_id = dv.id
      WHERE dv.created_at < now() - ${GRACE_INTERVAL}
        AND EXISTS (SELECT 1 FROM document_text dt WHERE dt.version_id = dv.id)
        AND NOT EXISTS (SELECT 1 FROM document_chunks dc WHERE dc.version_id = dv.id)
+       AND coalesce(di.attempts, 0) < ${MAX_ATTEMPTS}
      ORDER BY dv.created_at DESC
      LIMIT ${limit}
   `);
@@ -91,8 +113,20 @@ export async function unindexedCount(database: Database): Promise<number> {
   const result = await database.execute<{ count: number }>(sql`
     SELECT count(*)::int AS count
       FROM document_versions dv
+      LEFT JOIN document_indexing di ON di.version_id = dv.id
      WHERE dv.mime_type IN ${OCR_CAPABLE_SQL}
        AND NOT EXISTS (SELECT 1 FROM document_chunks dc WHERE dc.version_id = dv.id)
+       AND coalesce(di.status, 'PENDING') NOT IN ('UNREADABLE', 'NO_TEXT_LAYER')
+  `);
+  return result.rows[0]?.count ?? 0;
+}
+
+/** Versions the pipeline has given up on. These need a person, not a retry. */
+export async function stuckCount(database: Database): Promise<number> {
+  const result = await database.execute<{ count: number }>(sql`
+    SELECT count(*)::int AS count
+      FROM document_indexing
+     WHERE status = 'UNREADABLE' OR attempts >= ${MAX_ATTEMPTS}
   `);
   return result.rows[0]?.count ?? 0;
 }

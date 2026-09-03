@@ -5,6 +5,7 @@ import {
   cases,
   custodyEvents,
   documentChunks,
+  documentIndexing,
   documentText,
   documentVersions,
   documents,
@@ -111,7 +112,9 @@ export interface IndexingState {
   pages: number;
   chunks: number;
   languages: string[];
-  status: 'indexed' | 'text_only' | 'pending' | 'no_text';
+  status: 'indexed' | 'text_only' | 'pending' | 'no_text' | 'unreadable';
+  /** Set when the pipeline gave up, so the page can say why. */
+  lastError: string | null;
 }
 
 export interface CustodyEntry {
@@ -214,7 +217,7 @@ export async function getDocument(
 
   const indexing = record.currentVersionId
     ? await getIndexingState(record.currentVersionId, record.mimeType)
-    : { pages: 0, chunks: 0, languages: [], status: 'pending' as const };
+    : { pages: 0, chunks: 0, languages: [], status: 'pending' as const, lastError: null };
 
   return { ...record, versions, custody, indexing };
 }
@@ -246,19 +249,35 @@ async function getIndexingState(
     .from(documentChunks)
     .where(eq(documentChunks.versionId, versionId));
 
+  const [state] = await db
+    .select({ status: documentIndexing.status, lastError: documentIndexing.lastError })
+    .from(documentIndexing)
+    .where(eq(documentIndexing.versionId, versionId))
+    .limit(1);
+
   const pages = text?.pages ?? 0;
   const chunkCount = chunks?.count ?? 0;
 
+  // The pipeline's own verdict wins where it has reached one, so a file it gave
+  // up on says so instead of showing a spinner that will never resolve.
   const status: IndexingState['status'] =
-    chunkCount > 0
-      ? 'indexed'
-      : pages > 0
-        ? 'text_only'
-        : mimeType && !OCR_CAPABLE.has(mimeType)
-          ? 'no_text'
-          : 'pending';
+    state?.status === 'UNREADABLE'
+      ? 'unreadable'
+      : chunkCount > 0
+        ? 'indexed'
+        : pages > 0
+          ? 'text_only'
+          : state?.status === 'NO_TEXT_LAYER' || (mimeType && !OCR_CAPABLE.has(mimeType))
+            ? 'no_text'
+            : 'pending';
 
-  return { pages, chunks: chunkCount, languages: text?.languages ?? [], status };
+  return {
+    pages,
+    chunks: chunkCount,
+    languages: text?.languages ?? [],
+    status,
+    lastError: state?.lastError ?? null,
+  };
 }
 
 /**

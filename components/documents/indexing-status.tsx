@@ -1,4 +1,4 @@
-import { FileText, Hourglass, ImageOff, ScanText } from 'lucide-react';
+import { FileText, FileWarning, Hourglass, ImageOff, ScanText } from 'lucide-react';
 import type { IndexingState } from '@/lib/documents/queries';
 
 const COPY: Record<
@@ -22,6 +22,14 @@ const COPY: Record<
     icon: Hourglass,
     explanation:
       'Queued for the worker. The original is already stored, hashed and locked — indexing only affects whether it can be found by searching.',
+  },
+  unreadable: {
+    label: 'Cannot be read',
+    icon: FileWarning,
+    explanation:
+      'The stored file could not be opened for text extraction — it is corrupt or malformed. ' +
+      'The original bytes are held and verifiable exactly as filed; only the search index is affected. ' +
+      'Re-filing a readable copy as a new version is the remedy.',
   },
   no_text: {
     label: 'No text layer',
@@ -48,6 +56,12 @@ export function IndexingStatus({ state }: { state: IndexingState }) {
       <div className="min-w-0">
         <p className="text-sm font-medium">{copy.label}</p>
         <p className="mt-0.5 text-xs text-muted-foreground">{copy.explanation}</p>
+
+        {state.status === 'unreadable' && state.lastError ? (
+          <p className="mt-1.5 rounded border border-border bg-muted px-2 py-1 text-[11px] text-muted-foreground">
+            {state.lastError.slice(0, 160)}
+          </p>
+        ) : null}
 
         {state.pages > 0 ? (
           <p className="mt-1.5 text-xs text-muted-foreground">
