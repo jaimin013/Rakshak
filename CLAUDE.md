@@ -96,6 +96,7 @@ pnpm demo:seed            # one realistic case, 4 users, 3 orgs, clearances
 pnpm demo:tamper          # prevented (object lock) + detected (HASH_MISMATCH)
 pnpm verify:all           # re-verify every stored object against its hash
 pnpm reindex              # repair anything stored but not searchable
+pnpm search:explain       # print the query plan proving invariant 5 holds
 
 pnpm ai:pull              # pull the Ollama models into the running container
 ```

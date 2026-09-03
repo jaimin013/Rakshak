@@ -27,6 +27,7 @@
     "demo:tamper": "node --env-file=.env.local --import tsx scripts/demo-tamper.ts",
     "verify:all": "node --env-file=.env.local --import tsx scripts/verify-all.ts",
     "reindex": "node --env-file=.env.local --import tsx scripts/reindex.ts",
+    "search:explain": "node --env-file=.env.local --import tsx scripts/search-explain.ts",
     "checkpoint:now": "node --env-file=.env.local --import tsx scripts/checkpoint-now.ts",
     "ai:pull": "bash scripts/pull-models.sh"
   },
