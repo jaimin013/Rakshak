@@ -50,6 +50,14 @@ one, stop and say so instead of working around it.**
 - Object Lock protects a **version**, not a key. A PUT to a locked key always
   succeeds and creates a new version; a DELETE adds a delete marker. So every
   read pins `document_versions.object_version_id`. Never read "latest by key".
+- A request never runs a job. The upload transaction commits an **outbox row**
+  alongside its audit row; `outbox-publish` turns that into an OCR job, which
+  chains to `embed`. pg-boss holds its own pool, so enqueueing directly from a
+  request would land outside the transaction.
+- Every job handler is **idempotent** — outbox delivery is at-least-once — and
+  `reindex-sweep` reconciles "has extractable content" against "has chunks"
+  every ten minutes, so a document cannot stay silently unsearchable because a
+  job failed while a dependency was down.
 - The checkpoint signing key is **never generated on demand**. A key that
   appears automatically also reappears automatically, silently invalidating
   every checkpoint signed with the previous one. `pnpm keys:init` is explicit,
@@ -82,6 +90,7 @@ pnpm checkpoint:now       # sign a checkpoint immediately, without waiting for t
 pnpm demo:seed            # one realistic case, 4 users, 3 orgs, clearances
 pnpm demo:tamper          # prevented (object lock) + detected (HASH_MISMATCH)
 pnpm verify:all           # re-verify every stored object against its hash
+pnpm reindex              # repair anything stored but not searchable
 
 pnpm ai:pull              # pull the Ollama models into the running container
 ```

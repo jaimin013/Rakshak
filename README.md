@@ -92,8 +92,9 @@ proving the thing being demonstrated.
 ## Proving it
 
 ```bash
-pnpm test              # policy matrix and crypto unit tests
+pnpm test              # policy matrix, crypto, chunking and pipeline unit tests
 pnpm verify:all        # re-reads every stored object and recomputes its hash
+pnpm reindex           # repairs anything stored but not searchable
 pnpm demo:seed         # one realistic case, 4 users, 3 organisations
 pnpm demo:tamper       # prevention and detection, side by side
 ```

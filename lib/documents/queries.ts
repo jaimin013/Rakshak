@@ -1,7 +1,15 @@
 import 'server-only';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
-import { cases, custodyEvents, documentVersions, documents, users } from '@/db/schema';
+import {
+  cases,
+  custodyEvents,
+  documentChunks,
+  documentText,
+  documentVersions,
+  documents,
+  users,
+} from '@/db/schema';
 import { visibilityPredicate } from '@/lib/authz/predicate';
 import type { Actor } from '@/lib/authz/types';
 import type { Classification } from '@/lib/authz/classification';
@@ -88,6 +96,22 @@ export interface DocumentDetail extends DocumentSummary {
   caseNumber: string;
   versions: VersionNode[];
   custody: CustodyEntry[];
+  /** Text extraction and embedding state for the current version. */
+  indexing: IndexingState;
+}
+
+/**
+ * Where the current version is in the pipeline.
+ *
+ * Reported honestly rather than as a spinner that always resolves: a
+ * photograph with no text layer is `no_text`, not a perpetual "processing",
+ * and a document awaiting the worker says so.
+ */
+export interface IndexingState {
+  pages: number;
+  chunks: number;
+  languages: string[];
+  status: 'indexed' | 'text_only' | 'pending' | 'no_text';
 }
 
 export interface CustodyEntry {
@@ -188,7 +212,53 @@ export async function getDocument(
     .where(eq(custodyEvents.documentId, documentId))
     .orderBy(asc(custodyEvents.occurredAt));
 
-  return { ...record, versions, custody };
+  const indexing = record.currentVersionId
+    ? await getIndexingState(record.currentVersionId, record.mimeType)
+    : { pages: 0, chunks: 0, languages: [], status: 'pending' as const };
+
+  return { ...record, versions, custody, indexing };
+}
+
+/** Formats that carry no extractable text layer, so `no_text` is the correct end state. */
+const OCR_CAPABLE = new Set([
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/tiff',
+  'image/gif',
+  'text/plain',
+]);
+
+async function getIndexingState(
+  versionId: string,
+  mimeType: string | null,
+): Promise<IndexingState> {
+  const [text] = await db
+    .select({
+      pages: sql<number>`count(*)::int`,
+      languages: sql<string[]>`coalesce(array_agg(DISTINCT ${documentText.lang}), ARRAY[]::text[])`,
+    })
+    .from(documentText)
+    .where(eq(documentText.versionId, versionId));
+
+  const [chunks] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(documentChunks)
+    .where(eq(documentChunks.versionId, versionId));
+
+  const pages = text?.pages ?? 0;
+  const chunkCount = chunks?.count ?? 0;
+
+  const status: IndexingState['status'] =
+    chunkCount > 0
+      ? 'indexed'
+      : pages > 0
+        ? 'text_only'
+        : mimeType && !OCR_CAPABLE.has(mimeType)
+          ? 'no_text'
+          : 'pending';
+
+  return { pages, chunks: chunkCount, languages: text?.languages ?? [], status };
 }
 
 /**

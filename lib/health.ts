@@ -98,8 +98,10 @@ export async function checkHealth(): Promise<HealthReport> {
       const missing = [config.OLLAMA_CHAT_MODEL, config.OLLAMA_EMBED_MODEL].filter(
         (want) => !names.some((have) => have === want || have === `${want}:latest`),
       );
-      if (missing.length > 0) throw new Error(`models not pulled: ${missing.join(', ')}`);
-      return `${names.length} models available`;
+      if (missing.length > 0) {
+        throw new Error(`models not pulled: ${missing.join(', ')} — run pnpm ai:pull`);
+      }
+      return `${config.OLLAMA_CHAT_MODEL} (chat), ${config.OLLAMA_EMBED_MODEL} (embed, 1024d)`;
     }),
 
     timed('ocr', false, async () => {

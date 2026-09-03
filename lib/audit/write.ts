@@ -54,6 +54,11 @@ export async function writeAuditEvent(
         resourceId: input.resourceId,
         caseId: input.caseId,
         occurredAt: occurredAt.toISOString(),
+        // Carried through so the outbox dispatcher can enqueue follow-on work
+        // without re-querying — see worker/jobs/outbox-publish.ts.
+        ...(input.payload?.['versionId'] !== undefined
+          ? { versionId: input.payload['versionId'] }
+          : {}),
       },
     })
     .returning({ id: outbox.id });

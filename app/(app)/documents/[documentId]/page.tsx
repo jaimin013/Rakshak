@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { VersionGraph, formatBytes } from '@/components/documents/version-graph';
 import { CustodyTimeline } from '@/components/documents/custody-timeline';
 import { IntegrityPanel } from '@/components/documents/integrity-panel';
+import { IndexingStatus } from '@/components/documents/indexing-status';
 import { verifyVersion } from '@/lib/verify';
 import { db } from '@/db';
 
@@ -76,6 +77,15 @@ export default async function DocumentPage({
       </header>
 
       {integrity ? <IntegrityPanel result={integrity} /> : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm">Indexing</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <IndexingStatus state={record.indexing} />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

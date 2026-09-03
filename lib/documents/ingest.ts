@@ -120,6 +120,7 @@ export async function ingestDocument(
       userAgent: input.userAgent,
       reason: null,
       payload: {
+        versionId: version.id,
         sha256: stored.sha256,
         sizeBytes: stored.sizeBytes,
         mimeType: sanitised.mimeType,
@@ -232,6 +233,7 @@ export async function reviseDocument(
       userAgent: input.userAgent,
       reason: input.changeReason,
       payload: {
+        versionId: version.id,
         documentId: input.documentId,
         versionNo: version.versionNo,
         parentVersionId: parent.id,

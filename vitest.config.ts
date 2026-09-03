@@ -5,7 +5,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     setupFiles: ['./vitest.setup.ts'],
-    include: ['lib/**/*.test.ts', 'db/**/*.test.ts'],
+    include: ['lib/**/*.test.ts', 'db/**/*.test.ts', 'worker/**/*.test.ts'],
     exclude: ['legacy/**', 'node_modules/**'],
   },
   resolve: { alias: { '@': fileURLToPath(new URL('.', import.meta.url)) } },

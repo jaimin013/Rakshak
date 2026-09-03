@@ -2,15 +2,18 @@ import { createServer } from 'node:http';
 import PgBoss from 'pg-boss';
 import { createDb } from '@/db/pool';
 import { runMerkleCheckpoint } from './jobs/merkle-checkpoint';
-import { runOutboxPublish } from './jobs/outbox-publish';
+import { outboxBacklog, runOutboxPublish } from './jobs/outbox-publish';
+import { runOcr, type OcrJobData } from './jobs/ocr';
+import { runEmbed, type EmbedJobData } from './jobs/embed';
+import { runReindexSweep, unindexedCount } from './jobs/reindex-sweep';
 
 /**
  * The job runner. It is a separate long-lived process on purpose.
  *
  * Work started inside a Next.js request handler dies when the response is sent
  * — which for OCR of a 40-page scan means the document silently never becomes
- * searchable. Nothing here is invoked from a request: requests enqueue, this
- * process executes.
+ * searchable. Nothing here is invoked from a request: requests commit an outbox
+ * row, and this process turns those into jobs.
  */
 
 export const QUEUES = {
@@ -18,6 +21,7 @@ export const QUEUES = {
   merkleCheckpoint: 'merkle-checkpoint',
   ocr: 'ocr',
   embed: 'embed',
+  reindexSweep: 'reindex-sweep',
   deadlineSweep: 'deadline-sweep',
   integritySweep: 'integrity-sweep',
 } as const;
@@ -33,9 +37,16 @@ async function main(): Promise<void> {
 
   const boss = new PgBoss({
     connectionString,
-    // pg-boss keeps its own tables out of the application schema, so a
-    // drizzle migration can never collide with the job queue.
+    // pg-boss keeps its own tables out of the application schema, so a drizzle
+    // migration can never collide with the job queue.
     schema: 'pgboss',
+    // Exponential backoff, because the dependency that failed a job (Ollama
+    // loading a model, the OCR sidecar restarting) is usually back shortly.
+    // Retries are still bounded — reindex-sweep is what makes the pipeline
+    // converge when the outage outlasts them.
+    retryLimit: 5,
+    retryDelay: 30,
+    retryBackoff: true,
   });
 
   boss.on('error', (error: Error) => console.error('[worker] pg-boss:', error.message));
@@ -45,25 +56,74 @@ async function main(): Promise<void> {
     await boss.createQueue(queue);
   }
 
-  // --- Merkle checkpoints ---------------------------------------------------
-  // Every five minutes, or sooner when the log has grown past the threshold.
-  await boss.work(QUEUES.merkleCheckpoint, async () => {
-    const result = await runMerkleCheckpoint(db, { everyNEvents });
-    if (result.signed) console.log(`[merkle-checkpoint] ${result.detail}`);
-  });
-  await boss.schedule(QUEUES.merkleCheckpoint, '*/5 * * * *');
-
   // --- Transactional outbox -------------------------------------------------
-  // The audit row and its outbox row commit together (invariant 4); this drains
-  // the outbox afterwards. At-least-once, so consumers must be idempotent.
+  // The bridge between a request and this process. The upload transaction wrote
+  // the outbox row alongside its audit row; this turns it into an OCR job.
   await boss.work(QUEUES.outboxPublish, async () => {
-    const published = await runOutboxPublish(db);
-    if (published > 0) console.log(`[outbox-publish] published ${published} event(s)`);
+    const result = await runOutboxPublish(db, boss, { ocr: QUEUES.ocr });
+    if (result.published > 0) {
+      console.log(
+        `[outbox] published ${result.published}, dispatched ${result.dispatched} job(s)`,
+      );
+    }
   });
   await boss.schedule(QUEUES.outboxPublish, '* * * * *');
 
+  // --- OCR ------------------------------------------------------------------
+  // Chains into embedding on success: embedding reads the text OCR writes, so
+  // the two cannot be enqueued together.
+  await boss.work<OcrJobData>(
+    QUEUES.ocr,
+    { batchSize: 1 },
+    async ([job]) => {
+      if (!job) return;
+      const result = await runOcr(db, job.data);
+      console.log(`[ocr] ${job.data.versionId}: ${result.status} — ${result.detail}`);
+
+      if (result.status === 'extracted' && result.pages > 0) {
+        await boss.send(QUEUES.embed, { versionId: job.data.versionId } satisfies EmbedJobData);
+      }
+    },
+  );
+
+  // --- Embeddings -----------------------------------------------------------
+  await boss.work<EmbedJobData>(
+    QUEUES.embed,
+    { batchSize: 1 },
+    async ([job]) => {
+      if (!job) return;
+      const result = await runEmbed(db, job.data);
+      console.log(`[embed] ${job.data.versionId}: ${result.status} — ${result.detail}`);
+    },
+  );
+
+  // --- Reindex sweep --------------------------------------------------------
+  // The backstop. Reconciles "has extractable content" against "has chunks"
+  // and re-enqueues the difference, so a document cannot stay silently
+  // unsearchable because a job failed while a dependency was down.
+  await boss.work(QUEUES.reindexSweep, async () => {
+    const result = await runReindexSweep(db, boss, { ocr: QUEUES.ocr, embed: QUEUES.embed });
+    if (result.enqueued > 0) {
+      console.log(
+        `[reindex] re-enqueued ${result.needingOcr} for OCR, ${result.needingEmbed} for embedding`,
+      );
+    }
+  });
+  await boss.schedule(QUEUES.reindexSweep, '*/10 * * * *');
+
+  // --- Merkle checkpoints ---------------------------------------------------
+  await boss.work(QUEUES.merkleCheckpoint, async () => {
+    const result = await runMerkleCheckpoint(db, { everyNEvents });
+    if (result.signed) console.log(`[checkpoint] ${result.detail}`);
+  });
+  await boss.schedule(QUEUES.merkleCheckpoint, '*/5 * * * *');
+
   console.log(`[worker] started; queues: ${Object.values(QUEUES).join(', ')}`);
   console.log(`[worker] checkpoint threshold: ${everyNEvents} events or 5 minutes`);
+  console.log(
+    `[worker] at start: outbox backlog ${await outboxBacklog(db)}, ` +
+      `${await unindexedCount(db)} version(s) not yet searchable`,
+  );
 
   const port = Number(process.env.WORKER_HEALTH_PORT ?? 8080);
   const server = createServer((req, res) => {
@@ -71,8 +131,17 @@ async function main(): Promise<void> {
       res.writeHead(404).end();
       return;
     }
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ status: 'up', queues: Object.values(QUEUES) }));
+    void Promise.all([outboxBacklog(db), unindexedCount(db)]).then(([backlog, unindexed]) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          status: 'up',
+          queues: Object.values(QUEUES),
+          outboxBacklog: backlog,
+          unindexedVersions: unindexed,
+        }),
+      );
+    });
   });
   server.listen(port, () => console.log(`[worker] health endpoint on :${port}`));
 
