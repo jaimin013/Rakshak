@@ -1,18 +1,6 @@
 import type { DocumentItem, User } from '@/types';
 import { evaluateDocumentAccess } from '../access-policy';
 
-/**
- * CaseLens retrieval engine.
- *
- * Answers are assembled from passages actually present in the case corpus and
- * every claim carries a citation back to the document and offset it came from.
- * Scoring is TF-IDF over passages — deliberately transparent, because an
- * investigator has to be able to justify in court why a passage was surfaced.
- *
- * The corpus is filtered by the same access policy that guards the document
- * endpoints, so the assistant cannot leak content the officer cannot open.
- */
-
 export interface Citation {
   documentId: string;
   documentTitle: string;
@@ -56,7 +44,6 @@ function tokenize(text: string): string[] {
     .filter((token) => token.length > 2 && !STOPWORDS.has(token));
 }
 
-/** Splits a document into sentence-ish passages, keeping each one's offset. */
 function toPassages(document: DocumentItem): Passage[] {
   const text = document.ocrText ?? '';
   const passages: Passage[] = [];
@@ -88,7 +75,8 @@ export function answerCaseQuestion(question: string, documents: DocumentItem[], 
   if (!queryTerms.length || !passages.length) {
     return {
       question,
-      answer: 'That question does not contain enough searchable terms to ground an answer in the case corpus. Try naming a person, vehicle, location or document type.',
+      answer:
+        'That question does not contain enough searchable terms to ground an answer in the case corpus. Try naming a person, vehicle, location or document type.',
       citations: [],
       corpusSize: readable.length,
       excludedForClearance,
@@ -97,7 +85,6 @@ export function answerCaseQuestion(question: string, documents: DocumentItem[], 
     };
   }
 
-  // Inverse document frequency across passages, so common words carry less weight.
   const idf = new Map<string, number>();
   for (const term of new Set(queryTerms)) {
     const hits = passages.filter((passage) => passage.terms.includes(term)).length;
@@ -111,7 +98,6 @@ export function answerCaseQuestion(question: string, documents: DocumentItem[], 
         const occurrences = passage.terms.filter((candidate) => candidate === term).length;
         if (occurrences) score += (idf.get(term) ?? 1) * (1 + Math.log(occurrences));
       }
-      // Normalise by length so a long passage does not win on volume alone.
       return { passage, score: score / Math.sqrt(passage.terms.length || 1) };
     })
     .filter((entry) => entry.score > 0)
@@ -133,13 +119,14 @@ export function answerCaseQuestion(question: string, documents: DocumentItem[], 
     };
   }
 
-  // Keep the best passage per document so citations span sources.
   const seen = new Set<string>();
-  const top = ranked.filter((entry) => {
-    if (seen.has(entry.passage.documentId)) return false;
-    seen.add(entry.passage.documentId);
-    return true;
-  }).slice(0, 4);
+  const top = ranked
+    .filter((entry) => {
+      if (seen.has(entry.passage.documentId)) return false;
+      seen.add(entry.passage.documentId);
+      return true;
+    })
+    .slice(0, 4);
 
   const citations: Citation[] = top.map((entry) => ({
     documentId: entry.passage.documentId,

@@ -3,13 +3,17 @@
 import { getCurrentUser } from './session';
 import type { AuditAction, AuditEvent, Case, ChainOfCustodyEvent, DocumentItem, SecureDisclosurePackage } from '@/types';
 import type { AccessDecision } from '../access-policy';
-import type { IntegrityReport, PipelineStep } from '../server/repository';
-import type { PlatformStatus } from '../server/bootstrap';
-import type { CaseLensAnswer } from '../server/caselens';
+import {
+  browserStore,
+  type IntegrityReport,
+  type PipelineStep,
+  type PlatformStatus,
+} from './browser-store';
+import type { CaseLensAnswer } from './caselens-browser';
 
 export type { IntegrityReport, PipelineStep, PlatformStatus, CaseLensAnswer };
 
-/** Thrown for any non-2xx response, carrying the server's own message. */
+/** Thrown for any operation failure, carrying a descriptive message. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -21,114 +25,131 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  headers.set('x-rakshak-user', getCurrentUser().id);
-
-  const response = await fetch(path, { ...init, headers, cache: 'no-store' });
-  const body = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    throw new ApiError(response.status, body?.error ?? `Request failed (${response.status})`, body);
-  }
-  return body as T;
-}
-
 export const api = {
-  status: () => request<PlatformStatus>('/api/status'),
+  status: async (): Promise<PlatformStatus> => {
+    return browserStore.status();
+  },
 
-  publicKey: () => request<{ algorithm: string; certificateSerial: string; publicKeyPem: string }>('/api/keys'),
+  publicKey: async (): Promise<{ algorithm: string; certificateSerial: string; publicKeyPem: string }> => {
+    return browserStore.publicKey();
+  },
 
-  listCases: () => request<{ cases: Case[] }>('/api/cases'),
+  listCases: async (): Promise<{ cases: Case[] }> => {
+    const cases = await browserStore.listCases();
+    return { cases };
+  },
 
-  getCase: (caseId: string) =>
-    request<{ case: Case; documents: DocumentItem[]; custody: ChainOfCustodyEvent[] }>(
-      `/api/cases/${encodeURIComponent(caseId)}`,
-    ),
+  getCase: async (
+    caseId: string,
+  ): Promise<{ case: Case; documents: DocumentItem[]; custody: ChainOfCustodyEvent[] }> => {
+    const result = await browserStore.getCase(caseId);
+    if (!result) throw new ApiError(404, `Case ${caseId} not found`);
+    return result;
+  },
 
-  listDocuments: (caseId?: string) =>
-    request<{ documents: DocumentItem[] }>(`/api/documents${caseId ? `?caseId=${encodeURIComponent(caseId)}` : ''}`),
+  listDocuments: async (caseId?: string): Promise<{ documents: DocumentItem[] }> => {
+    const documents = await browserStore.listDocuments(caseId);
+    return { documents };
+  },
 
-  getDocument: (documentId: string) =>
-    request<{ document: DocumentItem; custody: ChainOfCustodyEvent[]; access: AccessDecision }>(
-      `/api/documents/${encodeURIComponent(documentId)}`,
-    ),
+  getDocument: async (
+    documentId: string,
+  ): Promise<{ document: DocumentItem; custody: ChainOfCustodyEvent[]; access: AccessDecision }> => {
+    const user = getCurrentUser();
+    const result = await browserStore.getDocument(documentId, user);
+    if (!result) throw new ApiError(404, `Document ${documentId} not found`);
+    return result;
+  },
 
-  upload: (form: FormData) =>
-    request<{ document: DocumentItem; pipeline: PipelineStep[] }>('/api/documents', {
-      method: 'POST',
-      body: form,
-    }),
+  upload: async (form: FormData): Promise<{ document: DocumentItem; pipeline: PipelineStep[] }> => {
+    try {
+      const user = getCurrentUser();
+      return await browserStore.upload(form, user);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Upload failed';
+      throw new ApiError(400, msg);
+    }
+  },
 
-  verifyDocument: (documentId: string) =>
-    request<IntegrityReport>(`/api/documents/${encodeURIComponent(documentId)}/verify`, { method: 'POST' }),
+  verifyDocument: async (documentId: string): Promise<IntegrityReport> => {
+    const report = await browserStore.verifyDocument(documentId);
+    if (!report) throw new ApiError(404, `Document ${documentId} not found`);
+    return report;
+  },
 
-  tamperDrill: (documentId: string, restore: boolean) =>
-    request<{ objectKey: string; bytes: number; tampered: boolean }>(
-      `/api/documents/${encodeURIComponent(documentId)}/tamper`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ restore }),
-      },
-    ),
+  tamperDrill: async (
+    documentId: string,
+    restore: boolean,
+  ): Promise<{ objectKey: string; bytes: number; tampered: boolean }> => {
+    const result = await browserStore.tamperDrill(documentId, restore);
+    if (!result) throw new ApiError(404, `Document ${documentId} not found`);
+    return result;
+  },
 
-  redact: (documentId: string, fields: string[]) =>
-    request<{ document: DocumentItem; pipeline: PipelineStep[] }>(
-      `/api/documents/${encodeURIComponent(documentId)}/redact`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ fields }),
-      },
-    ),
+  redact: async (
+    documentId: string,
+    fields: string[],
+  ): Promise<{ document: DocumentItem; pipeline: PipelineStep[] }> => {
+    const user = getCurrentUser();
+    const result = await browserStore.redact(documentId, fields, user);
+    if (!result) throw new ApiError(404, `Document ${documentId} not found`);
+    return result;
+  },
 
-  listAudit: (limit = 200) => request<{ total: number; events: AuditEvent[] }>(`/api/audit?limit=${limit}`),
+  listAudit: async (limit = 200): Promise<{ total: number; events: AuditEvent[] }> => {
+    return browserStore.listAudit(limit);
+  },
 
-  recordAudit: (input: {
+  recordAudit: async (input: {
     action: AuditAction;
     targetId: string;
     details: string;
     targetType?: AuditEvent['targetType'];
     result?: AuditEvent['result'];
     caseId?: string;
-  }) =>
-    request<AuditEvent>('/api/audit', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(input),
-    }),
+  }): Promise<AuditEvent> => {
+    const user = getCurrentUser();
+    return browserStore.recordAudit({ ...input, user });
+  },
 
-  listPackages: () => request<{ packages: SecureDisclosurePackage[] }>('/api/packages'),
+  listPackages: async (): Promise<{ packages: SecureDisclosurePackage[] }> => {
+    const packages = await browserStore.listPackages();
+    return { packages };
+  },
 
-  createPackage: (input: Record<string, unknown>) =>
-    request<{ package: SecureDisclosurePackage }>('/api/packages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(input),
-    }),
+  createPackage: async (input: Record<string, unknown>): Promise<{ package: SecureDisclosurePackage }> => {
+    const user = getCurrentUser();
+    const pkg = await browserStore.createPackage(input, user);
+    return { package: pkg };
+  },
 
-  revokePackage: (packageId: string) =>
-    request<{ package: SecureDisclosurePackage }>(
-      `/api/packages/${encodeURIComponent(packageId)}/revoke`,
-      { method: 'POST' },
-    ),
+  revokePackage: async (packageId: string): Promise<{ package: SecureDisclosurePackage }> => {
+    const user = getCurrentUser();
+    const pkg = await browserStore.revokePackage(packageId, user);
+    if (!pkg) throw new ApiError(404, `Package ${packageId} not found`);
+    return { package: pkg };
+  },
 
-  verifyAuditChain: () =>
-    request<{ valid: boolean; totalEvents: number; verifiedCount: number; brokenAtEventId?: string; detail: string }>(
-      '/api/audit/verify-chain',
-      { method: 'POST' },
-    ),
+  verifyAuditChain: async (): Promise<{
+    valid: boolean;
+    totalEvents: number;
+    verifiedCount: number;
+    brokenAtEventId?: string;
+    detail: string;
+  }> => {
+    return browserStore.verifyAuditChain();
+  },
 
-  publicVerify: (hash: string) =>
-    request<Record<string, unknown> & { found: boolean; detail: string }>(
-      `/api/verify/${encodeURIComponent(hash)}`,
-    ),
+  publicVerify: async (hash: string): Promise<Record<string, unknown> & { found: boolean; detail: string }> => {
+    return browserStore.publicVerify(hash);
+  },
 
-  askCaseLens: (caseId: string, question: string) =>
-    request<CaseLensAnswer>('/api/caselens/query', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ caseId, question }),
-    }),
+  askCaseLens: async (caseId: string, question: string): Promise<CaseLensAnswer> => {
+    const user = getCurrentUser();
+    return browserStore.askCaseLens(caseId, question, user);
+  },
+
+  resetStore: async (): Promise<void> => {
+    browserStore.reset();
+  },
 };

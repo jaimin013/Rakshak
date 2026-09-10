@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Copy, Database, HardDrive, KeyRound, Link2, Server, ShieldCheck } from 'lucide-react';
 import { api } from '@/lib/client/api';
 import { useResource } from '@/lib/client/useResource';
-import type { TierReport } from '@/lib/server/storage/types';
+import type { TierReport } from '@/lib/client/browser-store';
 
 /**
  * Infrastructure and security console.

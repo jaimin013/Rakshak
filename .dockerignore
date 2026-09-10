@@ -1,7 +1,0 @@
-node_modules
-.next
-.git
-.rakshak
-npm-debug.log
-.env.local
-docs
