@@ -1,0 +1,166 @@
+RAKSHAK - Every legal document becomes a verifiable evidence object, provable from FIR to courtroom.
+Team System-Bots | SIH26190 | Blockchain & Cybersecurity | Software
+
+1. A REAL SCENARIO
+A witness gives a statement to an Investigating Officer on 17 August. It is typed up, printed, signed and scanned on 3 September. The case file then passes through the police station, the Forensic Science Laboratory, the Public Prosecutor and finally the Sessions Court. Fourteen months later, defence counsel asks three questions: Is this the same statement that was originally recorded? Who has seen it since? Was it changed along the way?
+Today the only answers are a paper register, a signature and someone's memory. RAKSHAK answers all three with cryptographic proof.
+
+2. PROBLEM UNDERSTANDING (ROOT CAUSE)
+Asking "why" three times shows that the problem is not a lack of storage. It is the lack of a record that can be proven.
+- Documents are hard to locate because they are scattered across registers, shared drives, email and pen drives, with no single index and no text search across scanned or handwritten pages.
+- Unauthorised access happens because access is granted per folder or per system, not per case and clearance level, and nobody records who actually opened what.
+- Tampering is possible because a file in an ordinary folder or database can be silently overwritten, and nothing afterwards proves that it was not.
+- There is no version control. Edits replace the original, so the first recorded version, which is the one that matters in court, is lost.
+- Inter-department collaboration is slow. Police, FSL, prosecution and courts exchange physical copies, and every handover is a gap in the chain of custody.
+- Deadlines are missed. Time limits under BNSS 2023 (charge sheet within 60/90 days, mandatory forensic visit, informing the victim of progress) are tracked by hand.
+- Audits are weak. Where logs exist, they are stored in the same database an insider can edit, so they prove nothing.
+With BNSS, BNS and BSA 2023 in force, the legal system now expects electronic records to be produced with a hash value (BSA s.63 certificate) and audio-video recording at key investigation steps. Current systems were not built for this.
+
+3. PROPOSED SOLUTION
+RAKSHAK is a secure, self-hosted Digital Document Management System that gives every legal and investigation document a "Digital Evidence Passport". The passport holds its fingerprint, its version history, its chain of custody, every access ever made to it, and a one-click integrity verdict.
+It runs entirely on government-controlled infrastructure (NIC, State Data Centre or a district server room). Records are stored on an on-premise NAS exposed as S3-compatible storage with Object Lock (WORM). An AI assistant runs locally. No document, and no question about a document, is ever sent to an external cloud or AI service.
+
+4. HOW A DOCUMENT FLOWS THROUGH RAKSHAK
+UPLOAD -> SANITISE -> FINGERPRINT (SHA-256) -> LOCKED STORAGE ON NAS -> VERSION + CUSTODY + AUDIT -> OCR / INDEX -> SEARCH / AI -> SHARE / VERIFY
+Step 1 - Register: an authorised officer uploads a file (PDF, scan, photo, audio or video) against a case they are assigned to.
+Step 2 - Sanitise: uploaded files are treated as hostile input. Active content is stripped before anything is processed.
+Step 3 - Fingerprint: a SHA-256 hash is computed over the exact bytes received.
+Step 4 - Content-addressed storage: the fingerprint itself becomes the storage address (originals/ab/cd/abcd...). A file that differs by a single byte gets a different address, so an original cannot be silently replaced. The object is written with Object Lock in compliance mode, which even a storage administrator cannot override.
+Step 5 - One atomic transaction: the version record, the custody event and the audit event are committed together. If one fails, all fail. No document can exist without its audit record.
+Step 6 - Background processing: a separate worker runs OCR (Surya, with Tesseract fallback, for Indic scripts and handwriting), extracts text, and creates semantic embeddings. Failed jobs are retried, and a reconciliation sweep every ten minutes guarantees that no document stays silently unsearchable.
+Step 7 - Use: the document can now be found, read, verified and shared, and every one of those actions is recorded.
+
+5. HOW RAKSHAK MEETS EACH OBJECTIVE OF THE PROBLEM STATEMENT
+
+5.1 Digitise and centralise document storage
+- One repository for FIRs, investigation records, witness statements, charge sheets, court filings, evidence records, forensic reports, legal notices and judgments, all organised by case.
+- Handles scanned paper, handwritten pages, photographs, audio and video.
+- Identical files are stored only once, because the address is the hash.
+
+5.2 Secure access and confidentiality
+- Keycloak single sign-on with MFA handles authentication. RAKSHAK itself makes every authorisation decision, reading the officer's current clearance and case assignment from the database on every request, so revoking access takes effect immediately.
+- A single authorisation function is the only way to reach a document. In order, it checks organisation type, role, active case membership, document classification against the user's clearance, jurisdiction, and any active emergency grant.
+- Five classification levels: PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED and PROTECTED_WITNESS. A protected-witness statement is invisible to anyone below the required clearance, including in search results and AI answers.
+- Break-glass access: in an emergency an officer may request access with a mandatory written reason. Grants are approved, time-limited, expire automatically and are fully audited.
+- VIEW and DOWNLOAD are separate permissions. Viewing shows server-rendered page images watermarked with the viewer's name, ID and time. Only a download hands over the original bytes, and each produces a separate audit record.
+- No shareable download links, ever. Every byte passes through the application, so every transfer is authorised and recorded.
+
+5.3 Prevent unauthorised modification
+- Originals are never mutated or deleted. There is no code path that does so.
+- Tampering is structurally impossible, not just forbidden by policy: content-addressed keys combined with compliance-mode WORM storage.
+- An edit creates version N+1, linked to version N, with a mandatory reason for the change. The version history reads like a Git log, and the original always remains available.
+- Every read pins the exact stored object version, so a later write to the same key can never be served in its place.
+
+5.4 Complete, tamper-evident audit trail (the Blockchain & Cryptography layer)
+- Every access, including denied attempts, writes an audit event in the same database transaction as the access itself (the transactional outbox pattern). No path reads or writes a document without an audit record.
+- Each audit event is hashed. A background job assembles these hashes into an incremental Merkle tree and periodically signs a checkpoint of its root with the platform key.
+- Inclusion proofs: for any single event, RAKSHAK can produce a short mathematical proof that the event was part of the log signed at, for example, 14:32 on 12 August. This turns "trust our database" into "verify it yourself".
+- Chain of custody is bitemporal. Each transfer records both when it happened in the real world and when the system learned of it. A statement recorded on 17 August and uploaded on 3 September keeps both dates, because both matter in court.
+- Blockchain anchoring, designed deliberately: documents and personal data are never put on a blockchain. That would conflict with confidentiality, the DPDP Act and practical file sizes. Only signed Merkle roots are anchored. The prototype includes a clean ledger-anchor interface with a locally signed implementation. The rollout plan connects it to a permissioned, multi-agency ledger (Hyperledger Fabric or the MeitY National Blockchain Framework), so that no single department, including the one running the server, can rewrite history alone.
+
+5.5 Integrity verification
+- One click re-reads the stored object, recomputes its SHA-256, compares it with the recorded fingerprint, checks the audit chain and the enclosing signed checkpoint, and checks that custody is continuous.
+- The result is a deterministic state, never a percentage or a confidence score:
+  VERIFIED - hash intact, audit chain intact, checkpoint valid, custody complete
+  or a specific failure: HASH_MISMATCH, CUSTODY_GAP, CHECKPOINT_INVALID or OBJECT_MISSING.
+- A scheduled integrity sweep re-verifies every stored object, so silent corruption or tampering is caught even if nobody opens the file.
+- A public verification portal (in the live prototype) lets a court or opposing party confirm that a fingerprint is registered and intact, without revealing any document content or case details.
+
+5.6 Efficient search and retrieval
+- Hybrid search combines PostgreSQL full-text ranking, fuzzy name matching (so spelling variations of Indian names still match) and pgvector semantic search, merged with Reciprocal Rank Fusion.
+- Search works inside scanned and handwritten documents through OCR.
+- Authorisation happens before retrieval, never as a filter afterwards. The permission check is part of the database query itself, so a user cannot even learn that a restricted document exists, how many there are, or where it would rank.
+
+5.7 Collaboration among authorised stakeholders
+- Police, FSL, Prosecution and Court are modelled as separate organisations with their own roles and clearances, all working on the same case record instead of exchanging copies.
+- Every handover (police to FSL, FSL to police, police to prosecutor, prosecutor to court) is a recorded custody event with sender, receiver, time and reason.
+- The access-request workflow lets a stakeholder ask for exactly the document they need, with approval and expiry.
+
+5.8 Compliance with legal and regulatory requirements
+- BNSS statutory clock: when a case is created, deadlines are generated from a rules table, and an hourly job moves each one through PENDING, DUE_SOON, BREACHED or SATISFIED. Every deadline shows the section it comes from:
+  Charge sheet due in 90 days (serious offences) or 60 days (others) - BNSS ss.187, 193
+  Mandatory forensic visit for offences punishable with 7+ years - BNSS s.176
+  Informing the victim of investigation progress within 90 days - BNSS s.193(3)(ii)
+  Further investigation to conclude within 90 days - BNSS s.193(9)
+  Inquest report to the District or Sub-divisional Magistrate within 24 hours - BNSS s.194(1)
+  Audio-video recording forwarded to the Magistrate within 48 hours - BNSS s.176
+- BSA 2023 s.63: the SHA-256 recorded at intake, the custody chain and the audit proof supply exactly the hash value and provenance that the certificate for electronic evidence requires.
+- DPDP Act 2023 and IT Act 2000: need-to-know access, a record of purpose for every access, and data that stays within Indian jurisdiction.
+- CERT-In Directions 2022: complete, time-stamped, tamper-evident logs retained on infrastructure in India.
+
+6. PERMISSION-AWARE, SELF-HOSTED AI (RAG)
+AI in RAKSHAK assists officers. It never decides anything. It is designed around the fact that uploaded documents are hostile input.
+- Fully local: embeddings with bge-m3 and answers from a small open model through Ollama. It runs on CPU-only servers and works air-gapped. No hosted AI API is used.
+- Security before intelligence: the context for an answer is built with the same permission-checked query that search uses, before the model sees anything. A document the officer cannot read is never retrieved, so there is nothing in the prompt to leak.
+- Mandatory citations: every answer cites the document, version and page it drew from, and the citation opens that exact page. An answer without citations is rejected and retried. Citations show where the model read, so the officer can open the page and check. The system does not claim the page proves the statement.
+- Prompt-injection defence: document text is wrapped in a random boundary marker that changes on every request, text that imitates those markers is stripped, and text inside documents is treated only as data, never as instructions.
+- Zero power: the AI layer has no ability to write or change records, grant access or widen what a query is allowed to see.
+- A persistent notice states that answers are AI-generated investigative assistance, not official evidence or legal conclusions.
+- Example questions: "Summarise all witness statements that mention the white van." "Which forensic reports in this case are still pending?" "When was the seized phone handed over to FSL?"
+
+7. INNOVATION AND UNIQUENESS
+- A Digital Evidence Passport on every document: fingerprint, versions, custody, access history and integrity verdict on one screen.
+- Tampering is prevented and detected. WORM storage blocks the overwrite; if an unprotected copy is ever altered, verification reports HASH_MISMATCH and shows the last custody event that touched it. Our tamper demonstration shows both.
+- Proof, not promises: Merkle inclusion proofs and signed checkpoints let an outside auditor or court verify the log without trusting the operator.
+- AI that checks permissions before it retrieves, instead of filtering afterwards, closes a leak that most RAG systems have.
+- Integrity is a clear verdict, never a score.
+- The BNSS statutory clock is built into case management, not left in a separate calendar.
+- Sovereign by default: self-hosted, NAS-backed, open-source and air-gap capable. No vendor lock-in and no data leaves the agency.
+- Every job is safe to retry and a reconciliation sweep runs continuously, so a server outage never leaves a document unsearchable or unverified.
+- Lifecycle management: the problem statement's expected solution mentions managing assets across their lifecycle. RAKSHAK treats every document and evidence record as a tracked asset, from registration and custody transfers to verification, court production and retention.
+
+8. TECHNICAL APPROACH
+- Frontend and backend: Next.js 15 (App Router, React Server Components), TypeScript strict mode, Tailwind CSS
+- Identity: Keycloak (OIDC, MFA) for sign-in; relationship-based and attribute-based authorisation inside RAKSHAK, with a tuple store modelled on OpenFGA / Google Zanzibar
+- Database: PostgreSQL 17 with pgvector (semantic search), pg_trgm (fuzzy matching), pgcrypto and full-text search, accessed through Drizzle ORM with migrations
+- Storage: MinIO (S3-compatible) on the NAS, with versioning and compliance-mode Object Lock
+- Background jobs: pg-boss worker running as a separate process for OCR, embedding, Merkle checkpoints, deadline sweeps and integrity sweeps
+- OCR: a Python FastAPI service using Surya OCR, with Tesseract as fallback
+- AI: Ollama running bge-m3 embeddings (1024-dimensional) and a local instruction-tuned model
+- Cryptography: SHA-256 content addressing, a Merkle tree over audit events, signed checkpoints, inclusion proofs, and a ledger-anchor interface for a permissioned blockchain
+- Operations: Docker Compose. Only the web application and Keycloak are exposed to the network; the database, storage and AI services listen only on the local machine. A health endpoint reports every dependency individually.
+- Production hardening: NGINX reverse proxy with WAF and rate limiting, Vault or HSM custody of the signing key, Prometheus and Grafana monitoring, and ClamAV malware scanning on intake.
+
+9. FEASIBILITY - WHAT ALREADY WORKS
+The prototype is built and runs end-to-end on a single CPU-only machine:
+- Role and clearance-based access with a tested policy matrix, including protected-witness invisibility and expiring break-glass grants
+- Upload, SHA-256 fingerprinting, content-addressed WORM storage and a version history view
+- Watermarked viewing and separately audited downloads
+- Transactional audit trail with Merkle checkpoints, inclusion proofs and the /verify integrity endpoint
+- The worker pipeline: OCR, embeddings, reconciliation and integrity sweeps
+- Hybrid search with the permission check verified inside the database query plan
+- The citation-enforced local RAG assistant
+- BNSS deadline tracking, custody timeline and audit viewer
+- A demo seed (one realistic, fictional case across 4 users and 3 organisations) and the tamper demonstration: the direct overwrite is rejected by storage, and a forced change on an unprotected bucket is detected as HASH_MISMATCH
+Live prototype: https://rakshak-by-system-bots.vercel.app/
+
+Deployment feasibility:
+- Hardware: a single commodity server with a NAS is enough for a district, with no GPU required. This scales out to State Data Centre or NIC cloud.
+- Cost: built entirely on open-source components, with no licence fees and no per-query AI charges.
+- Adoption: RAKSHAK integrates with existing systems instead of replacing them. It is designed to sit beside CCTNS, ICJS, e-Courts and e-Forensics through an API layer, receiving FIR metadata and exporting verified bundles.
+
+10. RISKS AND MITIGATIONS
+- Indic handwriting and poor scans: multilingual OCR with the extracted text shown beside the original page image. The original is never replaced, and a human confirms the transcription.
+- AI hallucination: page-level citations are mandatory, uncited answers are rejected, the AI is advisory only, and it has no write or authorisation power.
+- Insider threat or a rogue administrator: WORM storage that administrators cannot override, a Merkle-sealed audit log, external anchoring of checkpoints, and audited access denials.
+- Malicious uploads and prompt injection: active content is stripped at intake, and prompts use per-request random boundaries with document text treated strictly as data.
+- Loss of the signing key: keys are created by an explicit ceremony and never auto-generated. They move to Vault or an HSM in production.
+- Poor connectivity at police stations: an offline capture queue with background sync (roadmap). The hash is computed at the point of capture so integrity holds across the delay.
+- A pipeline outage: jobs are retried safely, the ten-minute reconciliation sweep catches anything missed, and genuinely corrupt files are flagged for a person instead of being retried forever.
+
+11. IMPACT AND BENEFITS
+- Investigating Officer: finds any statement or report in seconds, including inside scanned pages; gets the complete case view in one place; receives deadline alerts before a breach, not after.
+- Forensic Science Laboratory: a complete chain of custody for every exhibit and report; tamper-proof storage and version control.
+- Public Prosecutor: a verified, court-ready case bundle with integrity status and custody history, assembled without manually collating paper copies.
+- Court: independent verification of document integrity, and admissibility support backed by hash values and audit proofs.
+- NCRB / MHA: centralised oversight, compliance dashboards and an audit trail that can be proven, not merely asserted.
+- Victim or complainant: timely progress updates as required under BNSS s.193(3)(ii), increasing transparency and trust.
+Overall: tamper-proof records, faster investigation and trial preparation, fewer disputes over the authenticity of evidence, stronger statutory compliance, and data-driven justice delivery, all while keeping sensitive data sovereign.
+
+12. PHASED ROADMAP
+- Phase 1 - Secure Vault: content-addressed WORM storage, versioning, chain of custody, Merkle audit log, integrity verification, permission-aware search. (Prototype complete.)
+- Phase 2 - Intelligence and Compliance: local RAG assistant, multilingual OCR, BNSS clock, Bhashini integration for Indic translation, offline capture, a pilot in one district.
+- Phase 3 - Cross-Agency Trust: anchoring checkpoints to a permissioned multi-agency blockchain, CCA eSign / DSC signing, APIs for CCTNS, ICJS and e-Courts e-Filing, then a national rollout on NIC infrastructure.
+
+13. REFERENCES
+BNSS 2023 (ss.173, 176, 187, 193, 194); BSA 2023 (ss.61-63); Digital Personal Data Protection Act 2023; Information Technology Act 2000; CERT-In Directions 2022; NCRB CCTNS / ICJS; e-Courts e-Filing; CCA eSign; MeitY National Blockchain Framework; Bhashini; Google Zanzibar / OpenFGA; Certificate Transparency (RFC 6962) Merkle audit design; AI4Bharat.

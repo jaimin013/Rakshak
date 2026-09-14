@@ -1,0 +1,16 @@
+RAKSHAK turns every legal and investigation document into a verifiable evidence object: provable from FIR registration to the courtroom.
+
+THE PROBLEM
+FIRs, witness statements, forensic reports and charge sheets still move between police stations, forensic labs, prosecutors and courts as paper files or unconnected digital folders. The real gap is not storage but proof. When a document is challenged at trial, nobody can show that it is the same file that was first recorded, who opened it, or whether it was altered along the way. Files are hard to find, access is hard to control, and statutory deadlines are missed.
+
+OUR SOLUTION
+RAKSHAK is a self-hosted document management system that runs on government infrastructure, with records held on an on-premise NAS. No document ever leaves the agency's network.
+- Tamper-proof by design: each file is stored under its own SHA-256 fingerprint on write-once (WORM) storage. Originals are never overwritten or deleted, and every edit becomes a new, linked version.
+- Cryptographic audit ledger: every view, download, transfer and access denial is written to an append-only log in the same transaction as the action itself. The log is sealed into a Merkle tree with signed checkpoints, so any single entry can be proven, and any tampering detected, without trusting the database administrator. The design anchors checkpoint roots to a permissioned blockchain shared across agencies.
+- One-click verification: every document gets a deterministic integrity result (VERIFIED, HASH_MISMATCH, CUSTODY_GAP, CHECKPOINT_INVALID or OBJECT_MISSING). There are no guesses and no confidence scores.
+- Access by case and clearance: case membership, clearance level, classification and time-bound "break-glass" grants are checked before any data is retrieved. Protected-witness records stay invisible to officers who are not cleared, including in search results.
+- Self-hosted AI: multilingual OCR for scanned and handwritten Indic documents, hybrid keyword plus semantic search, and a local RAG assistant (Ollama, no external API). It searches only documents the user is already permitted to read, and cites the document, version and page behind every answer. The AI can neither change records nor grant access.
+- BNSS compliance clock: charge-sheet, forensic-visit and victim-notification deadlines under BNSS 2023 are tracked automatically for every case.
+
+WHY IT MATTERS
+Investigating officers find documents in seconds. Forensic labs get a complete chain of custody. Prosecutors receive verified case bundles. Courts can check integrity themselves. NCRB and MHA get oversight backed by an audit trail that can be proven. RAKSHAK is built on open-source components, runs on CPU-only hardware, and can operate fully air-gapped. A working prototype already demonstrates tampering being both prevented and detected.
