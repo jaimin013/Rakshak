@@ -164,3 +164,4 @@ Overall: tamper-proof records, faster investigation and trial preparation, fewer
 
 13. REFERENCES
 BNSS 2023 (ss.173, 176, 187, 193, 194); BSA 2023 (ss.61-63); Digital Personal Data Protection Act 2023; Information Technology Act 2000; CERT-In Directions 2022; NCRB CCTNS / ICJS; e-Courts e-Filing; CCA eSign; MeitY National Blockchain Framework; Bhashini; Google Zanzibar / OpenFGA; Certificate Transparency (RFC 6962) Merkle audit design; AI4Bharat.
+.
