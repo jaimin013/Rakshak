@@ -1,7 +1,7 @@
 RAKSHAK turns every legal and investigation document into a verifiable evidence object: provable from FIR registration to the courtroom.
 
 THE PROBLEM
-FIRs, witness statements, forensic reports and charge sheets still move between police stations, forensic labs, prosecutors and courts as paper files or unconnected digital folders. The real gap is not storage but proof. When a document is challenged at trial, nobody can show that it is the same file that was first recorded, who opened it, or whether it was altered along the way. Files are hard to find, access is hard to control, and statutory deadlines are missed.
+FIRs, witness statements, forensic reports and charge sheets still move between police stations, forensic labs, prosecutors and courts as paper files or unconnected digital folders. The real gap is not storage but proof. When a document is challenged at trial, nobody can show that it is the same file that was first recorded, who opened it, or whether it was altered along the way. Files are hard to find, access is hard to control, and case deadlines are missed on courtrooms.
 
 OUR SOLUTION
 RAKSHAK is a self-hosted document management system that runs on government infrastructure, with records held on an on-premise NAS. No document ever leaves the agency's network.
